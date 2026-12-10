@@ -11,7 +11,7 @@ namespace LeXtudio.DevFlow.Agent.Core.Tests;
 public class CropGeometryTests
 {
     [Fact]
-    public void TitleBarIsWindowMinusContent()
+    public void TitleBarIsWindowMinusClientArea()
     {
         Assert.Equal(28, CropGeometry.TitleBarHeight(768, 740));
     }
@@ -20,9 +20,9 @@ public class CropGeometryTests
     [InlineData(768, 0)]
     [InlineData(768, -1)]
     [InlineData(700, 740)]
-    public void TitleBarIsZeroWhenContentIsUnknownOrLarger(double window, double content)
+    public void TitleBarIsZeroWhenClientAreaIsUnknownOrLarger(double window, double client)
     {
-        Assert.Equal(0, CropGeometry.TitleBarHeight(window, content));
+        Assert.Equal(0, CropGeometry.TitleBarHeight(window, client));
     }
 
     [Fact]
@@ -33,6 +33,33 @@ public class CropGeometryTests
         var r = CropGeometry.ToPixels((312, 346 + titleBar, 73, 18), (1024, 768), 2048, 1536);
 
         Assert.Equal((624d, 748d, 146d, 36d), r);
+    }
+
+    // The New Project dialog of OpenDevelop: 780x680 pt with a 652 pt client area, captured at 2x (1560x1360 px). Its
+    // content has a margin of 12, so the content itself is only 628 pt high.
+    [Fact]
+    public void WindowItselfIsTheCompleteCapture()
+    {
+        Assert.Null(CropGeometry.CaptureRegion(true, (0, 0), (780, 680), 680, 652));
+    }
+
+    [Theory]
+    [InlineData(0, 0, 780, 652, 0, 56, 1560, 1304)] // the template root fills the client area
+    [InlineData(12, 12, 756, 628, 24, 80, 1512, 1256)] // the content, inside its margin
+    [InlineData(117, 12, 651, 24, 234, 80, 1302, 48)] // a control on the first row
+    public void DialogElementsAreOffsetByTheTitleBarOnly(double x, double y, double w, double h,
+        double px, double py, double pw, double ph)
+    {
+        var region = CropGeometry.CaptureRegion(false, (x, y), (w, h), 680, 652);
+
+        Assert.NotNull(region);
+        Assert.Equal((px, py, pw, ph), CropGeometry.ToPixels(region.Value, (780, 680), 1560, 1360));
+    }
+
+    [Fact]
+    public void WindowWithoutATitleBarDoesNotOffsetItsElements()
+    {
+        Assert.Equal((5d, 6d, 70d, 80d), CropGeometry.CaptureRegion(false, (5, 6), (70, 80), 300, 300));
     }
 
     [Fact]

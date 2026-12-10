@@ -1379,7 +1379,10 @@ public sealed class WpfAgentService : DevFlowAgentServiceBase
 #endif
 
 #if LIBREWPF
-    /// <summary>Crops the element's bounds out of the window capture; null when it has no size or is not in a window.</summary>
+    /// <summary>
+    /// Crops the element's bounds out of the window capture, or gives the complete window, title bar included, when the
+    /// element is the window. Null when it has no size or is not in a window.
+    /// </summary>
     private static byte[]? CaptureElementOnMac(FrameworkElement element)
     {
         var window = Window.GetWindow(element);
@@ -1388,10 +1391,14 @@ public sealed class WpfAgentService : DevFlowAgentServiceBase
 
         var origin = element.TransformToAncestor(window).Transform(new Point(0, 0));
 
-        // The captured image includes the native title bar, but element coordinates start at the content area.
-        var titleBar = window.Content is FrameworkElement content ? CropGeometry.TitleBarHeight(window.ActualHeight, content.ActualHeight) : 0;
+        // The window arranges its visual child to exactly the client area, so that layout slot is the client height
+        // whatever margin the template or the content has.
+        var clientHeight = VisualTreeHelper.GetChildrenCount(window) > 0 && VisualTreeHelper.GetChild(window, 0) is FrameworkElement root
+            ? LayoutInformation.GetLayoutSlot(root).Height
+            : 0;
         return MacWindowCapture.CapturePng(window.Title,
-            (origin.X, origin.Y + titleBar, element.ActualWidth, element.ActualHeight),
+            CropGeometry.CaptureRegion(ReferenceEquals(element, window), (origin.X, origin.Y),
+                (element.ActualWidth, element.ActualHeight), window.ActualHeight, clientHeight),
             (window.ActualWidth, window.ActualHeight));
     }
 #endif

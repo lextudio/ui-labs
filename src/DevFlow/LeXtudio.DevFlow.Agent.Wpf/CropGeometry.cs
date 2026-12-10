@@ -6,9 +6,27 @@ namespace LeXtudio.DevFlow.Agent.Wpf;
 /// </summary>
 internal static class CropGeometry
 {
-    /// <summary>Height of the native title bar: the captured image includes it, element coordinates do not.</summary>
-    public static double TitleBarHeight(double windowHeight, double contentHeight)
-        => contentHeight > 0 ? Math.Max(0, windowHeight - contentHeight) : 0;
+    /// <summary>
+    /// Height of the native title bar: the captured image includes it, element coordinates do not.
+    /// <paramref name="clientHeight"/> is the whole client area, not the content's own height, which leaves out the
+    /// content's margin and would make the title bar too tall.
+    /// </summary>
+    public static double TitleBarHeight(double windowHeight, double clientHeight)
+        => clientHeight > 0 ? Math.Max(0, windowHeight - clientHeight) : 0;
+
+    /// <summary>
+    /// The region to crop out of the window capture, in window points with the origin at the top-left of the title bar.
+    /// The window itself is the complete capture, title bar included, so it needs no crop and gives null.
+    /// </summary>
+    public static (double X, double Y, double Width, double Height)? CaptureRegion(
+        bool isWindow,
+        (double X, double Y) originInClient,
+        (double Width, double Height) size,
+        double windowHeight,
+        double clientHeight)
+        => isWindow
+            ? null
+            : (originInClient.X, originInClient.Y + TitleBarHeight(windowHeight, clientHeight), size.Width, size.Height);
 
     /// <summary>
     /// Maps a region in window points (origin top-left) to image pixels, clamped to the image.
