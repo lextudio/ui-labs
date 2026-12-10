@@ -1340,7 +1340,7 @@ public sealed class WpfAgentService : DevFlowAgentServiceBase
         // RenderTargetBitmap needs the Windows-only wpfgfx: on macOS capture the app's own window instead, and
         // report "no screenshot" (not a DllNotFoundException) when nothing could be captured.
         if (OperatingSystem.IsMacOS())
-            return MacWindowCapture.CapturePng(window.Title);
+            return MacWindowCapture.CapturePng(NativeWindowNumber(window), window.Title);
         if (!OperatingSystem.IsWindows())
             return null;
 #endif
@@ -1380,26 +1380,81 @@ public sealed class WpfAgentService : DevFlowAgentServiceBase
 
 #if LIBREWPF
     /// <summary>
-    /// Crops the element's bounds out of the window capture, or gives the complete window, title bar included, when the
-    /// element is the window. Null when it has no size or is not in a window.
+    /// The window server's number of the native window that shows this root visual (a Window or the root of an open popup), or
+    /// null when ProGPU cannot tell. Titles are not enough: popups and tool windows have none.
+    /// </summary>
+    private static uint? NativeWindowNumber(Visual rootVisual)
+    {
+        try
+        {
+            var method = AppDomain.CurrentDomain.GetAssemblies()
+                .FirstOrDefault(a => a.GetName().Name == "ProGPU.Wpf")
+                ?.GetType("System.Windows.Media.ProGPU.ProGpuWpfDiagnostics")
+                ?.GetMethod("TryGetDesktopWindowSnapshots", BindingFlags.Public | BindingFlags.Static);
+            if (method == null || Application.Current == null)
+                return null;
+
+            // Each window reports itself and the popups it owns.
+            foreach (Window window in Application.Current.Windows)
+            {
+                var arguments = new object?[] { window, null };
+                if (method.Invoke(null, arguments) is not true || arguments[1] is not Array snapshots)
+                    continue;
+
+                foreach (var snapshot in snapshots)
+                {
+                    if (!ReferenceEquals(snapshot.GetType().GetProperty("RootVisual")?.GetValue(snapshot), rootVisual))
+                        continue;
+
+                    var native = snapshot.GetType().GetProperty("NativeWindow")?.GetValue(snapshot);
+                    return native?.GetType().GetProperty("Handle")?.GetValue(native) is nint handle ? MacWindowCapture.WindowNumber(handle) : null;
+                }
+            }
+        }
+        catch
+        {
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Crops the element's bounds out of the capture of the native window it is shown in: its Window, or the window of the open
+    /// popup around it. A window gives its complete capture, title bar included, and a Popup the complete popup. Null when the
+    /// element has no size or is not on screen.
     /// </summary>
     private static byte[]? CaptureElementOnMac(FrameworkElement element)
     {
-        var window = Window.GetWindow(element);
-        if (window == null || element.ActualWidth <= 0 || element.ActualHeight <= 0)
+        // A Popup element only marks the place; its content is shown in a window of its own.
+        var isPopup = element is Popup;
+        if (element is Popup popup)
+        {
+            if (!popup.IsOpen || popup.Child is not FrameworkElement child)
+                return null;
+            element = child;
+        }
+
+        var root = PresentationSource.FromVisual(element)?.RootVisual as FrameworkElement ?? Window.GetWindow(element);
+        if (root == null || element.ActualWidth <= 0 || element.ActualHeight <= 0)
             return null;
 
-        var origin = element.TransformToAncestor(window).Transform(new Point(0, 0));
+        var window = root as Window;
+        var number = NativeWindowNumber(root);
+        if (number == null && window == null)
+            return null;
+
+        var origin = element.TransformToAncestor(root).Transform(new Point(0, 0));
 
         // The window arranges its visual child to exactly the client area, so that layout slot is the client height
-        // whatever margin the template or the content has.
-        var clientHeight = VisualTreeHelper.GetChildrenCount(window) > 0 && VisualTreeHelper.GetChild(window, 0) is FrameworkElement root
-            ? LayoutInformation.GetLayoutSlot(root).Height
-            : 0;
-        return MacWindowCapture.CapturePng(window.Title,
-            CropGeometry.CaptureRegion(ReferenceEquals(element, window), (origin.X, origin.Y),
-                (element.ActualWidth, element.ActualHeight), window.ActualHeight, clientHeight),
-            (window.ActualWidth, window.ActualHeight));
+        // whatever margin the template or the content has. A popup has no title bar.
+        var clientHeight = window == null ? root.ActualHeight
+            : VisualTreeHelper.GetChildrenCount(window) > 0 && VisualTreeHelper.GetChild(window, 0) is FrameworkElement client
+                ? LayoutInformation.GetLayoutSlot(client).Height
+                : 0;
+        return MacWindowCapture.CapturePng(number, window?.Title,
+            CropGeometry.CaptureRegion(isPopup || ReferenceEquals(element, root), (origin.X, origin.Y),
+                (element.ActualWidth, element.ActualHeight), root.ActualHeight, clientHeight),
+            (root.ActualWidth, root.ActualHeight));
     }
 #endif
 
@@ -1425,6 +1480,10 @@ public sealed class WpfAgentService : DevFlowAgentServiceBase
                 var macBytes = CaptureElementOnMac(macFe);
                 if (macBytes != null)
                     return macBytes;
+
+                // The main window is no answer for another window or a popup: report that the capture failed.
+                if (macFe is Window or Popup || PresentationSource.FromVisual(macFe)?.RootVisual is { } root and not Window)
+                    return null;
             }
 
             if (target is FrameworkElement fe && OperatingSystem.IsWindows())

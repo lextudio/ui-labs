@@ -41,7 +41,30 @@ public class WpfVisualTreeWalker : IVisualTreeWalker
             if (_visited.Add(window))
                 roots.Add(BuildElementInfo(window, null));
         }
+
+        foreach (var popupRoot in OpenPopupRoots())
+        {
+            if (_visited.Add(popupRoot))
+                roots.Add(BuildElementInfo(popupRoot, null));
+        }
         return roots;
+    }
+
+    /// <summary>
+    /// Roots of the open popups. Context menus and tooltips are reachable only here. The content of a popup inside a window's
+    /// tree, such as a combo box's drop-down, stays under its Popup element; its root is listed all the same, because the
+    /// names of template parts (PART_Popup) repeat and so do not identify the open one.
+    /// </summary>
+    private static List<DependencyObject> OpenPopupRoots()
+    {
+        var popupRoots = new List<DependencyObject>();
+        foreach (var source in PresentationSource.CurrentSources.OfType<PresentationSource>())
+        {
+            if (source.Dispatcher?.CheckAccess() == true
+                && source.RootVisual is FrameworkElement { IsVisible: true } root && root.GetType().Name == "PopupRoot")
+                popupRoots.Add(root);
+        }
+        return popupRoots;
     }
 
     public ElementInfo? FindElementById(string id)

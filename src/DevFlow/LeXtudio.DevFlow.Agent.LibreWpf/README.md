@@ -29,6 +29,10 @@ public partial class App : Application
 
 The LibreWPF agent exposes a `wpf.menu-popup-diagnostics` invoke action for diagnosing popup placement, DPI conversion, monitor selection, mouse hit-testing, and LibreWPF menu logs from a running application.
 
+## Screenshots of dialogs and popups on macOS
+
+`GET /api/v1/ui/screenshot?id=<id>` captures the native window an element is shown in. The id of a window gives the complete window with its title bar. Open popups (drop-downs, context menus, submenus, tooltips) are listed as `PopupRoot` at the top level of `/api/v1/ui/tree`, after the windows; that id gives the complete popup, and an element inside one is cropped out of it. A window or popup that is not on screen gives an error. A screenshot of a window does not include the popups over it.
+
 ## Related Packages
 
 - [LeXtudio.DevFlow.Agent.Core](https://www.nuget.org/packages/LeXtudio.DevFlow.Agent.Core)

@@ -16,6 +16,13 @@ internal static class MacWindowCapture
     private const uint Utf8 = 0x08000100;
     private const int CFNumberSInt64 = 4;
 
+    [DllImport("/usr/lib/libobjc.A.dylib")] private static extern IntPtr sel_registerName(string name);
+    [DllImport("/usr/lib/libobjc.A.dylib", EntryPoint = "objc_msgSend")] private static extern nint SendReturningInteger(IntPtr self, IntPtr selector);
+
+    /// <summary>The window server's number of a live NSWindow, or null when the window is not on screen yet.</summary>
+    public static uint? WindowNumber(IntPtr nsWindow)
+        => nsWindow != IntPtr.Zero && SendReturningInteger(nsWindow, sel_registerName("windowNumber")) is var number and > 0 ? (uint)number : null;
+
     [StructLayout(LayoutKind.Sequential)]
     private struct CGRect { public double X, Y, Width, Height; }
 
@@ -118,13 +125,14 @@ internal static class MacWindowCapture
     }
 
     /// <summary>PNG bytes of this process's window, or null when not on macOS, no window is on screen, or capture is refused.</summary>
-    /// <param name="title">Title of the window to capture.</param>
+    /// <param name="windowNumber">Number of the window to capture; null to look it up by <paramref name="title"/>.</param>
+    /// <param name="title">Title of the window to capture when its number is unknown.</param>
     /// <param name="crop">Optional region in window points (x, y, width, height, origin top-left); scaled to the image's pixels.</param>
     /// <param name="windowSize">Window size in points; required to scale <paramref name="crop"/>.</param>
-    public static byte[]? CapturePng(string? title, (double X, double Y, double Width, double Height)? crop = null,
+    public static byte[]? CapturePng(uint? windowNumber, string? title, (double X, double Y, double Width, double Height)? crop = null,
         (double Width, double Height)? windowSize = null)
     {
-        if (!OperatingSystem.IsMacOS() || OwnWindow(title) is not { } window)
+        if (!OperatingSystem.IsMacOS() || (windowNumber ?? OwnWindow(title)) is not { } window)
             return null;
 
         // An infinite rect means "the window's own bounds"; BestResolution gives Retina pixels.
