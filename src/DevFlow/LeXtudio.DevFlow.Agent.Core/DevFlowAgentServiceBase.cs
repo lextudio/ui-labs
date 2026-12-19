@@ -40,10 +40,21 @@ public abstract partial class DevFlowAgentServiceBase : DevFlowAgentService
     // hosts (e.g. SharpDevelop's addin tree) load assemblies lazily well after startup - the first
     // ever action invocation used to permanently cache the discovery result via a Lazy<T>, so any
     // action whose declaring assembly loaded after that first call was never found for the rest of
-    // the process's lifetime. Re-discovering only when the assembly count changes keeps the common
-    // case (nothing new loaded) as cheap as the old cache while staying correct as addins load.
+    // the process's lifetime. Looking again when the assembly count changes keeps the common case
+    // (nothing new loaded) as cheap as the old cache while staying correct as addins load.
+    //
+    // Looking again must not mean reflecting over everything again: a host that loads assemblies
+    // lazily changes that count on nearly every call for minutes after startup, and one full pass
+    // over a large application allocated about 20 MB of reflection objects that the runtime then
+    // keeps. So an assembly is examined once (_examinedActionAssemblies), and its types are read
+    // only if it can declare an action at all (MayDeclareActions).
+    private readonly object _actionDiscoveryGate = new();
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<Assembly, object> _examinedActionAssemblies = new();
+    private readonly List<InvokeActionEntry> _discoveredActions = new();
+    private readonly HashSet<string> _discoveredActionNames = new(StringComparer.OrdinalIgnoreCase);
     private InvokeActionEntry[] _cachedActionDefinitions = Array.Empty<InvokeActionEntry>();
     private int _cachedAssemblyCount = -1;
+    private int _actionAssemblyTypeScans;
 
     protected DevFlowAgentServiceBase(AgentOptions? options = null)
         : base(options)
@@ -1188,68 +1199,118 @@ public abstract partial class DevFlowAgentServiceBase : DevFlowAgentService
     protected virtual Task<IReadOnlyList<object>> GetInvokeActionTargetsAsync()
         => Task.FromResult<IReadOnlyList<object>>(Array.Empty<object>());
 
-    private static InvokeActionEntry[] DiscoverActionDefinitions()
+    /// <summary>
+    /// Whether <paramref name="assembly"/> can contain a method marked <see cref="DevFlowActionAttribute"/>:
+    /// it has to be the assembly that defines the attribute or one that references it. Most of a
+    /// process (the runtime, the UI framework, compilers) does neither, and is never reflected over.
+    /// </summary>
+    internal static bool MayDeclareActions(Assembly assembly)
     {
-        var actions = new List<InvokeActionEntry>();
-        foreach (var asm in AppDomain.CurrentDomain.GetAssemblies())
+        if (assembly.IsDynamic)
+            return false;
+
+        var attributeAssembly = typeof(DevFlowActionAttribute).Assembly;
+        if (assembly == attributeAssembly)
+            return true;
+
+        string? attributeAssemblyName = attributeAssembly.GetName().Name;
+        AssemblyName[] references;
+        try { references = assembly.GetReferencedAssemblies(); } catch { return false; }
+
+        foreach (var reference in references)
         {
-            if (asm.IsDynamic)
-                continue;
-
-            Type[] types;
-            try { types = asm.GetTypes(); } catch { continue; }
-
-            foreach (var type in types)
-            {
-                foreach (var method in type.GetMethods(BindingFlags.Public | BindingFlags.Static))
-                {
-                    var attr = method.GetCustomAttribute<DevFlowActionAttribute>();
-                    if (attr == null)
-                        continue;
-
-                    actions.Add(new InvokeActionEntry
-                    {
-                        Name = attr.Name,
-                        Description = attr.Description,
-                        DeclaringType = type.FullName ?? type.Name,
-                        Method = method,
-                        RequiresUIThread = method.DeclaringType?.GetCustomAttribute<DevFlowUIThreadAttribute>() != null
-                    });
-                }
-
-                foreach (var method in type.GetMethods(BindingFlags.Public | BindingFlags.Instance))
-                {
-                    var attr = method.GetCustomAttribute<DevFlowActionAttribute>();
-                    if (attr == null)
-                        continue;
-
-                    actions.Add(new InvokeActionEntry
-                    {
-                        Name = attr.Name,
-                        Description = attr.Description,
-                        DeclaringType = type.FullName ?? type.Name,
-                        Method = method,
-                        RequiresUIThread = true
-                    });
-                }
-            }
+            if (string.Equals(reference.Name, attributeAssemblyName, StringComparison.OrdinalIgnoreCase))
+                return true;
         }
 
-        return actions
-            .GroupBy(x => x.Name, StringComparer.OrdinalIgnoreCase)
-            .Select(g => g.First())
-            .ToArray();
+        return false;
+    }
+
+    /// <summary>How many assemblies had their types read for actions so far; for tests.</summary>
+    internal int ActionAssemblyTypeScans => Volatile.Read(ref _actionAssemblyTypeScans);
+
+    /// <summary>The names of the actions found so far, after looking at any assembly loaded since; for tests.</summary>
+    internal IReadOnlyList<string> DiscoverActionNames() => Array.ConvertAll(DiscoverActions(), a => a.Name);
+
+    // Adds the actions of one assembly. The first action of a name wins, as it did when every
+    // assembly was read on each pass: assemblies are examined in load order.
+    private void AddActionDefinitions(Assembly asm)
+    {
+        Type[] types;
+        try { types = asm.GetTypes(); } catch { return; }
+
+        foreach (var type in types)
+        {
+            // A type whose members or attributes cannot be loaded (a missing optional dependency)
+            // must not hide the actions of every other type: the assembly is not read again.
+            try { AddActionDefinitions(type); } catch { }
+        }
+    }
+
+    private void AddActionDefinitions(Type type)
+    {
+        foreach (var method in type.GetMethods(BindingFlags.Public | BindingFlags.Static))
+        {
+            var attr = method.GetCustomAttribute<DevFlowActionAttribute>();
+            if (attr == null || !_discoveredActionNames.Add(attr.Name))
+                continue;
+
+            _discoveredActions.Add(new InvokeActionEntry
+            {
+                Name = attr.Name,
+                Description = attr.Description,
+                DeclaringType = type.FullName ?? type.Name,
+                Method = method,
+                RequiresUIThread = method.DeclaringType?.GetCustomAttribute<DevFlowUIThreadAttribute>() != null
+            });
+        }
+
+        foreach (var method in type.GetMethods(BindingFlags.Public | BindingFlags.Instance))
+        {
+            var attr = method.GetCustomAttribute<DevFlowActionAttribute>();
+            if (attr == null || !_discoveredActionNames.Add(attr.Name))
+                continue;
+
+            _discoveredActions.Add(new InvokeActionEntry
+            {
+                Name = attr.Name,
+                Description = attr.Description,
+                DeclaringType = type.FullName ?? type.Name,
+                Method = method,
+                RequiresUIThread = true
+            });
+        }
     }
 
     private InvokeActionEntry[] DiscoverActions()
     {
-        int currentAssemblyCount = AppDomain.CurrentDomain.GetAssemblies().Length;
-        if (currentAssemblyCount != _cachedAssemblyCount)
+        // Requests arrive on several threads; the lists below are shared.
+        lock (_actionDiscoveryGate)
         {
-            _cachedActionDefinitions = DiscoverActionDefinitions();
-            _cachedAssemblyCount = currentAssemblyCount;
+            var assemblies = AppDomain.CurrentDomain.GetAssemblies();
+            if (assemblies.Length == _cachedAssemblyCount)
+                return _cachedActionDefinitions;
+
+            foreach (var asm in assemblies)
+            {
+                if (_examinedActionAssemblies.TryGetValue(asm, out _))
+                    continue;
+
+                _examinedActionAssemblies.Add(asm, _actionDiscoveryGate);
+                if (!MayDeclareActions(asm))
+                    continue;
+
+                _actionAssemblyTypeScans++;
+                AddActionDefinitions(asm);
+            }
+
+            // Compared with what is published, not with a count taken in this call: whatever an
+            // interrupted earlier call had already added is published by the next one.
+            if (_discoveredActions.Count != _cachedActionDefinitions.Length)
+                _cachedActionDefinitions = _discoveredActions.ToArray();
+            _cachedAssemblyCount = assemblies.Length;
+            return _cachedActionDefinitions;
         }
-        return _cachedActionDefinitions;
     }
 
     private async Task<InvokeActionEntry?> ResolveActionAsync(string actionName)
