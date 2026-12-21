@@ -1142,7 +1142,7 @@ public sealed class WpfAgentService : DevFlowAgentServiceBase
 
         try
         {
-            var type = Type.GetType("System.Windows.Media.ProGPU.ProGpuWpfDiagnostics, ProGPU.Wpf");
+            var type = Type.GetType("System.Windows.Media.ProGPU.ProGpuWpfDiagnostics, OpenAvalon.Wpf");
             var renderMethod = type?.GetMethod("TryRequestRender", BindingFlags.Public | BindingFlags.Static);
             var wakeMethod = type?.GetMethod("TryWakeNativeLoop", BindingFlags.Public | BindingFlags.Static);
             renderMethod?.Invoke(null, new object?[] { window });
@@ -1366,7 +1366,7 @@ public sealed class WpfAgentService : DevFlowAgentServiceBase
         try
         {
             var type = AppDomain.CurrentDomain.GetAssemblies()
-                .FirstOrDefault(a => a.GetName().Name == "ProGPU.Wpf")
+                .FirstOrDefault(a => a.GetName().Name == "OpenAvalon.Wpf")
                 ?.GetType("System.Windows.Media.ProGPU.ProGpuWpfScreenshot");
             var method = type?.GetMethod("TryCapturePng", BindingFlags.Public | BindingFlags.Static);
             return method?.Invoke(null, new object?[] { window }) as byte[];
@@ -1388,7 +1388,7 @@ public sealed class WpfAgentService : DevFlowAgentServiceBase
         try
         {
             var method = AppDomain.CurrentDomain.GetAssemblies()
-                .FirstOrDefault(a => a.GetName().Name == "ProGPU.Wpf")
+                .FirstOrDefault(a => a.GetName().Name == "OpenAvalon.Wpf")
                 ?.GetType("System.Windows.Media.ProGPU.ProGpuWpfDiagnostics")
                 ?.GetMethod("TryGetDesktopWindowSnapshots", BindingFlags.Public | BindingFlags.Static);
             if (method == null || Application.Current == null)
