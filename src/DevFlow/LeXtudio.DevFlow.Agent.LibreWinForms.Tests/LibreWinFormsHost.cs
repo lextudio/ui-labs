@@ -14,21 +14,20 @@ namespace LeXtudio.DevFlow.Agent.LibreWinForms.Tests;
 /// </summary>
 /// <remarks>
 /// <para>
-/// The host app targets <c>net11.0</c> because <c>LibreWinForms.Sdk</c> 0.1.0-preview.57 and later
-/// require it, while the agent library under test stays on <c>net10.0</c>. These tests therefore run on
-/// <c>net10.0</c> but need a .NET 11 SDK on the machine to build the host; when none is found the tests
-/// skip rather than fail.
+/// The host app is built with <c>OpenAvalon.Sdk</c> and targets <c>net10.0</c>, like the agent library
+/// under test. The repository's global.json pins a .NET 11 SDK, so building the host needs one on the
+/// machine; when none is found the tests skip rather than fail.
 /// </para>
 /// <para>
-/// Unlike the WPF and WinForms agent tests, this suite is not Windows-only: LibreWinForms renders through
-/// ProGPU/Silk.NET, so the same assertions run on macOS and Linux.
+/// Unlike the WPF and WinForms agent tests, this suite is not Windows-only: OpenAvalon's Windows Forms renders
+/// through ProGPU/Silk.NET, so the same assertions run on macOS and Linux.
 /// </para>
 /// </remarks>
 internal sealed class LibreWinFormsHost : IAsyncDisposable
 {
     private const string AppProjectName = "LibreWinFormsDevFlowTestApp";
     private const string AppAssemblyName = "LibreWinFormsDevFlowTestApp";
-    private const string HostTargetFramework = "net11.0";
+    private const string HostTargetFramework = "net10.0";
 
     private static readonly object BuildGate = new();
     private static string? _buildFailure;
@@ -62,7 +61,7 @@ internal sealed class LibreWinFormsHost : IAsyncDisposable
     }
 
     /// <summary>
-    /// The dotnet host that carries a .NET 11 SDK. The host app targets net11.0, so every build and
+    /// The dotnet host that carries a .NET 11 SDK (what global.json pins), so every build and
     /// launch must go through this host rather than whatever <c>dotnet</c> happens to be first on PATH.
     /// </summary>
     private static string DotnetHost => _dotnetHost ?? throw new InvalidOperationException(_skipReason ?? "No .NET 11 SDK.");
@@ -87,9 +86,8 @@ internal sealed class LibreWinFormsHost : IAsyncDisposable
 
         var port = GetFreePort();
 
-        // Launch through the resolved dotnet host rather than the native apphost: the app targets net11.0,
-        // and on a machine with several dotnet installations the apphost can resolve a different
-        // installation than the one that built it. Going through the host removes that ambiguity.
+        // Launch through the resolved dotnet host rather than the native apphost: on a machine with several
+        // dotnet installations the apphost can resolve a different installation than the one that built it. Going through the host removes that ambiguity.
         var startInfo = new ProcessStartInfo(DotnetHost, $"exec \"{appAssembly}\"")
         {
             UseShellExecute = false,
@@ -299,7 +297,7 @@ internal sealed class LibreWinFormsHost : IAsyncDisposable
         _dotnetHost = FindDotnetHost();
         if (_dotnetHost is null)
         {
-            _skipReason = "No dotnet host with a .NET 11 SDK was found; LibreWinFormsDevFlowTestApp targets net11.0.";
+            _skipReason = "No dotnet host with a .NET 11 SDK was found; global.json pins a .NET 11 SDK.";
         }
     }
 

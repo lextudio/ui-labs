@@ -1,14 +1,17 @@
-# LeXtudio.DevFlow.Agent.LibreWpf
+# LeXtudio.DevFlow.Agent.Wpf.OpenAvalon
 
-LibreWPF-specific DevFlow runtime package for instrumenting LibreWPF applications.
+DevFlow runtime package for WPF applications built with OpenAvalon (`OpenAvalon.Sdk`), on Windows, macOS and Linux.
 
-This package builds on `LeXtudio.DevFlow.Agent.Core` and shares source files with `LeXtudio.DevFlow.Agent.Wpf`, adding LibreWPF-specific rendering, input, and diagnostic support.
+This package builds on `LeXtudio.DevFlow.Agent.Core` and shares source files with `LeXtudio.DevFlow.Agent.Wpf`, adding OpenAvalon-specific rendering, input, and diagnostic support.
 
 ## Install
 
 ```powershell
-dotnet add package LeXtudio.DevFlow.Agent.LibreWpf
+dotnet add package LeXtudio.DevFlow.Agent.Wpf.OpenAvalon
 ```
+
+OpenAvalon packages come from lextudio GitHub Packages; map `OpenAvalon.*` and this package to that source in
+your NuGet.config.
 
 ## Usage
 

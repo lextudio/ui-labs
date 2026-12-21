@@ -3,8 +3,8 @@
 A small LibreWinForms application used to validate `LeXtudio.DevFlow.Agent.LibreWinForms` end to end. It
 renders through the ProGPU/Silk.NET backend, so it runs on macOS, Linux, and Windows.
 
-LibreWinForms apps normally use the `LibreWinForms.Sdk` MSBuild SDK (this app targets `net11.0`, which that
-SDK requires from preview.57 onward). The agent library under test stays on `net10.0`.
+The app is built with `OpenAvalon.Sdk` (`UseWindowsForms`) and targets `net10.0`, like the agent library under
+test.
 
 ## Controls
 

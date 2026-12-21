@@ -24,7 +24,6 @@ Each package has its own package-specific README for the most relevant installat
 [![LeXtudio.DevFlow.Agent.WinForms](https://img.shields.io/nuget/v/LeXtudio.DevFlow.Agent.WinForms.svg)](https://www.nuget.org/packages/LeXtudio.DevFlow.Agent.WinForms)
 [![LeXtudio.DevFlow.Agent.Uno](https://img.shields.io/nuget/v/LeXtudio.DevFlow.Agent.Uno.svg)](https://www.nuget.org/packages/LeXtudio.DevFlow.Agent.Uno)
 [![LeXtudio.DevFlow.Agent.MewUI](https://img.shields.io/nuget/v/LeXtudio.DevFlow.Agent.MewUI.svg)](https://www.nuget.org/packages/LeXtudio.DevFlow.Agent.MewUI)
-[![LeXtudio.DevFlow.Agent.LibreWpf](https://img.shields.io/nuget/v/LeXtudio.DevFlow.Agent.LibreWpf.svg)](https://www.nuget.org/packages/LeXtudio.DevFlow.Agent.LibreWpf)
 [![LeXtudio.DevFlow.Agent.Jalium](https://img.shields.io/nuget/v/LeXtudio.DevFlow.Agent.Jalium.svg)](https://www.nuget.org/packages/LeXtudio.DevFlow.Agent.Jalium)
 [![LeXtudio.DevFlow.Driver](https://img.shields.io/nuget/v/LeXtudio.DevFlow.Driver.svg)](https://www.nuget.org/packages/LeXtudio.DevFlow.Driver)
 
@@ -46,7 +45,7 @@ dotnet add package LeXtudio.DevFlow.Driver
 ```
 
 ```powershell
-dotnet add package LeXtudio.DevFlow.Agent.LibreWpf
+dotnet add package LeXtudio.DevFlow.Agent.Wpf.OpenAvalon
 dotnet add package LeXtudio.DevFlow.Driver
 ```
 
@@ -62,7 +61,7 @@ dotnet add package LeXtudio.DevFlow.Driver
 - `LeXtudio.DevFlow.Agent.WinForms` — WinForms-specific control tree walker, screenshot capture, and UI interaction support
 - `LeXtudio.DevFlow.Agent.Uno` — Uno Platform and WinUI 3 registration and visual tree support
 - `LeXtudio.DevFlow.Agent.MewUI` — MewUI runtime support via NuGet-deployed Aprillz.MewUI packages
-- `LeXtudio.DevFlow.Agent.LibreWpf` — LibreWPF runtime support, sharing the WPF visual tree walker via linked source
+- `LeXtudio.DevFlow.Agent.Wpf.OpenAvalon` (GitHub Packages) — OpenAvalon WPF runtime support, sharing the WPF visual tree walker via linked source
 - `LeXtudio.DevFlow.Agent.Jalium` — Jalium runtime support via Jalium.UI.Controls
 - `LeXtudio.DevFlow.Driver` — HTTP client for querying a running DevFlow agent
 - `LeXtudio.DevFlow.Inspector` — browser-based live UI inspector server, hosted by each CLI's `devflow inspector` command
@@ -201,17 +200,17 @@ add on top of the contract, and the tests that enforce both.
 - `MewUIDevFlowTestApp` is a reference sample project demonstrating how to start a MewUI app and host the DevFlow HTTP agent.
 - Register DevFlow during your app startup with `Application.Current.AddMewUIDevFlowAgent()`.
 
-## LibreWPF support preview
+## OpenAvalon WPF support preview
 
-- `LeXtudio.DevFlow.Agent.LibreWpf` is the LibreWPF DevFlow runtime package. It shares the WPF visual tree walker and agent service via linked source rather than duplicating it.
-- `LibreWpfDevFlowTestApp` is a reference sample project demonstrating a process-local DevFlow HTTP agent in a LibreWPF app.
-- `LeXtudio.DevFlow.Agent.LibreWpf.Tests` compiles the WPF integration tests against the LibreWPF agent.
+- `LeXtudio.DevFlow.Agent.Wpf.OpenAvalon` (project `LeXtudio.DevFlow.Agent.LibreWpf`, built with `OpenAvalon.Sdk`) is the DevFlow runtime package for OpenAvalon WPF apps. It shares the WPF visual tree walker and agent service via linked source rather than duplicating it.
+- `LibreWpfDevFlowTestApp` is a reference sample project demonstrating a process-local DevFlow HTTP agent in an OpenAvalon WPF app.
+- `LeXtudio.DevFlow.Agent.LibreWpf.Tests` compiles the WPF integration tests against that agent with `OpenAvalon.Sdk`.
 
-## LibreWinForms support preview
+## OpenAvalon Windows Forms support preview
 
-- `LeXtudio.DevFlow.Agent.LibreWinForms` is the LibreWinForms DevFlow runtime package, for WinForms-shaped apps rendered on the ProGPU/Silk.NET backend on macOS, Linux, and Windows. Like the LibreWPF package, it compiles the `LeXtudio.DevFlow.Agent.WinForms` sources rather than duplicating them, so the HTTP surface matches the desktop WinForms agent. `LIBREWINFORMS` is defined for the sources so platform differences can be branched where they appear.
-- It references `LibreWinForms.System.Windows.Forms` directly instead of using `LibreWinForms.Sdk`, because that SDK requires `net11.0` from preview.57 onward while this package targets `net10.0`. LibreWinForms apps themselves should still use the SDK, which supplies the ProGPU platform bootstrap.
-- `LibreWinFormsDevFlowTestApp` is a cross-platform sample app; `LeXtudio.DevFlow.Agent.LibreWinForms.Tests` drives it end to end over HTTP. These tests are not Windows-only — they run on macOS and Linux, and skip when the machine has no .NET 11 SDK to build the host app.
+- `LeXtudio.DevFlow.Agent.WinForms.OpenAvalon` (project `LeXtudio.DevFlow.Agent.LibreWinForms`) is the DevFlow runtime package for Windows Forms apps built with OpenAvalon, rendered on the ProGPU/Silk.NET backend on macOS, Linux, and Windows. Like the OpenAvalon WPF package, it compiles the `LeXtudio.DevFlow.Agent.WinForms` sources rather than duplicating them, so the HTTP surface matches the desktop WinForms agent. `LIBREWINFORMS` is defined for the sources so platform differences can be branched where they appear.
+- It is built with `OpenAvalon.Sdk` (`UseWindowsForms`) for `net10.0`; apps use the same SDK, which supplies the platform bootstrap.
+- `LibreWinFormsDevFlowTestApp` is a cross-platform sample app; `LeXtudio.DevFlow.Agent.LibreWinForms.Tests` drives it end to end over HTTP. These tests are not Windows-only — they run on macOS and Linux, and skip when the machine has no .NET 11 SDK (what global.json pins) to build the host app.
 - Desktop WinForms behavior that depends on Win32 does not carry over: tree walking, element queries, `PerformClick`-based tapping, scrolling, and text input are managed WinForms APIs and work, while the agent's Win32 input injection is guarded by `OperatingSystem.IsWindows()` and no-ops elsewhere.
 
 ## Jalium support preview

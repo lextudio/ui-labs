@@ -1,37 +1,24 @@
-<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="OpenAvalon.Sdk">
 
   <PropertyGroup>
-    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
+    <TargetFramework>net10.0</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <UseWPF>false</UseWPF>
     <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <AssemblyName>LeXtudio.DevFlow.Agent.LibreWinForms</AssemblyName>
     <RootNamespace>LeXtudio.DevFlow.Agent.WinForms</RootNamespace>
     <IsPackable>true</IsPackable>
-    <PackageId>LeXtudio.DevFlow.Agent.LibreWinForms</PackageId>
+    <PackageId>LeXtudio.DevFlow.Agent.WinForms.OpenAvalon</PackageId>
     <PackageIcon>company_logo_512.png</PackageIcon>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <DefineConstants>$(DefineConstants);LIBREWINFORMS</DefineConstants>
     <PlatformTarget>AnyCPU</PlatformTarget>
   </PropertyGroup>
 
-  <!--
-    This package references the LibreWinForms runtime packages directly instead of using
-    LibreWinForms.Sdk. LibreWinForms.Sdk 0.1.0-preview.57 and later add an unconditional
-    `TargetFramework != net11.0` build error, which would force this agent onto a .NET 11 preview SDK;
-    the SDK's own default runtime (preview.45) only implements 456 types and is missing
-    Application.OpenForms, Control.DrawToBitmap and Application.ProductName, which this agent needs.
-
-    Referencing the packages directly keeps the agent usable from net10.0 while still using the current
-    runtime, and matches how LeXtudio.DevFlow.Agent.ProGPU consumes ProGPU in this repository. The package
-    multi-targets net10.0 and net11.0 so consumers on either framework can take it.
-
-    LibreWinForms.Sdk remains the right choice for LibreWinForms *applications*: it supplies the
-    ProGPU platform bootstrap module initializer that a host app needs at startup.
-  -->
-  <ItemGroup>
-    <PackageReference Include="LibreWinForms.System.Windows.Forms" Version="0.1.0-preview.65" />
-  </ItemGroup>
+  <!-- OpenAvalon.Sdk supplies Windows Forms (OpenAvalon.WinForms) on every OS; the package depends on it at the
+       SDK's version. -->
 
   <ItemGroup>
     <None Include="..\..\..\images\company_logo_512.png" Pack="true" PackagePath="\" Visible="false" />

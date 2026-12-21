@@ -6,6 +6,14 @@ on:
   pull_request:
     branches: [ main, master ]
 
+permissions:
+  contents: read
+  packages: read
+
+# OpenAvalon.Sdk and its packages come from lextudio GitHub Packages (see NuGet.config).
+env:
+  NuGetPackageSourceCredentials_openavalon_github: Username=${{ github.actor }};Password=${{ secrets.GITHUB_TOKEN }};ValidAuthenticationTypes=Basic
+
 jobs:
   windows:
     name: Windows tests

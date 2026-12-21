@@ -1,6 +1,6 @@
 # LibreWPF DevFlow Test App
 
-A sample WPF application instrumented with `LeXtudio.DevFlow.Agent.LibreWpf` for DevFlow testing.
+A sample WPF application built with `OpenAvalon.Sdk` and instrumented with `LeXtudio.DevFlow.Agent.Wpf.OpenAvalon` for DevFlow testing.
 
 ## Usage
 

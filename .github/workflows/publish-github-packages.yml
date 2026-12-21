@@ -34,6 +34,8 @@ permissions:
   packages: write
 
 env:
+  # OpenAvalon.Sdk and its packages come from lextudio GitHub Packages (see NuGet.config).
+  NuGetPackageSourceCredentials_openavalon_github: Username=${{ github.actor }};Password=${{ secrets.GITHUB_TOKEN }};ValidAuthenticationTypes=Basic
   FEED: https://nuget.pkg.github.com/lextudio/index.json
 
 jobs:

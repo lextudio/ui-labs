@@ -1,16 +1,15 @@
-<Project Sdk="LibreWPF.Sdk">
+<Project Sdk="OpenAvalon.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>net10.0-windows</TargetFramework>
+    <TargetFramework>net10.0</TargetFramework>
     <UseWPF>true</UseWPF>
-    <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <AssemblyName>LeXtudio.DevFlow.Agent.LibreWpf</AssemblyName>
     <RootNamespace>LeXtudio.DevFlow.Agent.Wpf</RootNamespace>
     <IsPackable>true</IsPackable>
-    <PackageId>LeXtudio.DevFlow.Agent.LibreWpf</PackageId>
+    <PackageId>LeXtudio.DevFlow.Agent.Wpf.OpenAvalon</PackageId>
     <PackageIcon>company_logo_512.png</PackageIcon>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <DefineConstants>$(DefineConstants);LIBREWPF</DefineConstants>

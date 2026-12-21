@@ -1,7 +1,7 @@
-<Project Sdk="LibreWPF.Sdk">
+<Project Sdk="OpenAvalon.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net10.0-windows</TargetFramework>
+    <TargetFramework>net10.0</TargetFramework>
     <UseWPF>true</UseWPF>
     <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
     <ImplicitUsings>enable</ImplicitUsings>
@@ -18,7 +18,7 @@
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.3405.78" />
   </ItemGroup>
 
-  <!-- LibreWPF.Sdk turns off central package management, so the repository-wide versionless
+  <!-- OpenAvalon.Sdk is used with central package management off, so the repository-wide versionless
        GitVersion.MsBuild reference from Directory.Build.props has to be given a version here. -->
   <ItemGroup>
     <PackageReference Update="GitVersion.MsBuild" Version="6.7.0" />
