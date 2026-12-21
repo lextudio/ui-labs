@@ -62,9 +62,21 @@ internal sealed class LibreWinFormsHost : IAsyncDisposable
 
     /// <summary>
     /// The dotnet host that carries a .NET 11 SDK (what global.json pins), so every build and
-    /// launch must go through this host rather than whatever <c>dotnet</c> happens to be first on PATH.
+    /// restore must go through this host rather than whatever <c>dotnet</c> happens to be first on PATH.
     /// </summary>
     private static string DotnetHost => _dotnetHost ?? throw new InvalidOperationException(_skipReason ?? "No .NET 11 SDK.");
+
+    /// <summary>The dotnet host of the runtime that this test process runs on.</summary>
+    private static string RuntimeHost
+    {
+        get
+        {
+            // <root>/shared/Microsoft.NETCore.App/<version>/
+            var root = Path.GetFullPath(Path.Combine(RuntimeEnvironment.GetRuntimeDirectory(), "..", "..", ".."));
+            var host = Path.Combine(root, OperatingSystem.IsWindows() ? "dotnet.exe" : "dotnet");
+            return File.Exists(host) ? host : DotnetHost;
+        }
+    }
 
     public static async Task<LibreWinFormsHost> StartAsync(CancellationToken cancellationToken)
     {
@@ -86,9 +98,10 @@ internal sealed class LibreWinFormsHost : IAsyncDisposable
 
         var port = GetFreePort();
 
-        // Launch through the resolved dotnet host rather than the native apphost: on a machine with several
-        // dotnet installations the apphost can resolve a different installation than the one that built it. Going through the host removes that ambiguity.
-        var startInfo = new ProcessStartInfo(DotnetHost, $"exec \"{appAssembly}\"")
+        // Launch through a dotnet host rather than the native apphost: on a machine with several dotnet
+        // installations the apphost can resolve a different one. The app targets the framework of these tests, so
+        // the installation that runs them can run it; the one with the .NET 11 SDK may have no such runtime.
+        var startInfo = new ProcessStartInfo(RuntimeHost, $"exec \"{appAssembly}\"")
         {
             UseShellExecute = false,
             CreateNoWindow = true,

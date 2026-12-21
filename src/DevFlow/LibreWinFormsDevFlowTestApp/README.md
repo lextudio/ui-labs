@@ -15,6 +15,11 @@ test.
 | `InputBox` | `TextBox` | Initialized to `initial`; used for fill/clear tests. |
 | `ResponseLabel` | `Label` | Starts as `ready`; becomes `Button clicked` after a tap. |
 | `MainScrollPanel` | `Panel` | Auto-scrolling panel; used for scroll tests. |
+| `InputPad` | custom control | Reports the pointer, wheel and key events it gets in `ResponseLabel`. |
+| `ItemList` | `ListBox` | Rows for item tapping and wheel tests. |
+| `DialogButton` | `Button` | Opens a modal dialog with a `CloseDialogButton`. |
+| `FailingButton` | `Button` | Its click handler throws. |
+| `MainMenu` | `MenuStrip` | A `FileMenu` with an `OpenCommand`; used for popup tests. |
 | `ScrollSpacer` | `Label` | Content below the fold, so scrolling is observable. |
 
 The app also exposes a `[DevFlowAction]` named `librewinforms.echo` for invoke API tests.

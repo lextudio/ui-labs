@@ -44,10 +44,37 @@ The two agents share source rather than a package, so behavior can diverge. Wher
 match desktop WinForms today, the shared code uses a `LIBREWINFORMS` conditional compilation symbol, the
 same mechanism the LibreWPF agent uses with `LIBREWPF`.
 
-Desktop WinForms behavior that depends on Win32 does not carry over. The agent's tree walking, element
-queries, `PerformClick`-based tapping, scrolling, and text input are managed WinForms APIs and work as-is;
-injection that P/Invokes Win32 (for example `WindowsNativeActions`) is guarded by
-`OperatingSystem.IsWindows()` and degrades to a no-op on other platforms.
+Input is where they differ. The desktop agent injects Win32 input; this one delivers events through
+`LibreControlHosting.DispatchInput`, the entry point that OpenAvalon's own windows use.
+
+## Input
+
+The pointer and keyboard actions run in-process on Windows, macOS and Linux. They need no operating system permission
+and also work when the session is locked or another application is in front. Hit testing, capture, focus and the event
+order are those of real input.
+
+| Endpoint (`/api/v1/ui/actions/...`) | Behavior |
+|---|---|
+| `click`, `press`, `drag-move`, `release` | `x`, `y`, `button` (`left`, `right`, `middle`), `clickCount`. Several buttons can be held; `drag-move` and `release` use the last one pressed unless `button` names another. |
+| `drag` | `fromId` or `fromX`/`fromY`; `toId`, `toX`/`toY` or `dx`/`dy`; `steps`. |
+| `move`, `right-tap`, `tap` | `tap` clicks the middle of the element. A control that the pointer cannot reach (covered or scrolled away) is activated through its own API, and `simulationMode` says `semantic`. A container with a child in its middle is only focused; tap the child. |
+| `scroll` | Scrolls an auto-scrolling panel; turns the wheel over any other control. A positive `deltaY` scrolls down, 120 is one notch. |
+| `key` | `key` takes modifiers (`ctrl+a`, `shift+Down`, `Enter`, `F2`); `text` is typed character by character. Without `elementId` the focused control gets it. |
+| `keydown`, `keyup` | Hold a key. A held modifier applies to the pointer too: a Shift+click is `keydown` `shift`, `click`, `keyup` `shift`. |
+
+`global: false` means client coordinates of the active form, the ones its elements have in the tree. The default is screen
+coordinates, which also reach other windows and open menus, and a window's `screenX` and `screenY` framework properties are its origin on the screen.
+
+A failed action answers `success: false` with a `reason`. An exception in the application's handler is returned in
+`exception`. A window behind a modal dialog refuses input, as it would for a user. An action whose handler is still
+running after three seconds, such as a click that opened a modal dialog, answers with `pending: true`.
+
+## Tree
+
+Rows of a `ListView` or `ListBox` that are in sight, and the items of a menu or tool bar, are elements of their own, with
+ids such as `Files.item[3]` and `MainMenu.FileMenu`, and can be tapped by id. Open menus and drop-downs are roots of the
+tree next to the forms, with bounds in their own window. At most 200 rows are reported for one list; a virtual list in
+an icon view reports only those among its first 200 rows.
 
 ## Build notes
 

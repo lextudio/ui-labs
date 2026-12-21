@@ -186,6 +186,142 @@ public class LibreWinFormsAgentIntegrationTests
         Assert.Equal(1, assertion.GetProperty("matchCount").GetInt32());
     }
 
+    [Fact]
+    public async Task Pointer_ReachesTheControlUnderThePoint()
+    {
+        if (SkipWhenUnsupported()) return;
+        await using var host = await StartHostWithElementAsync("InputPad");
+        using var client = host.CreateClient();
+        var pad = (await ElementAsync(client, "InputPad")).GetProperty("bounds");
+        var (x, y) = (pad.GetProperty("x").GetDouble(), pad.GetProperty("y").GetDouble());
+
+        // Window coordinates are those of the tree.
+        var click = await ActAsync(client, "click", $$"""{ "x": {{x + 10}}, "y": {{y + 20}}, "global": false }""");
+        Assert.Equal("InputPad", click.GetProperty("hit").GetString());
+        Assert.Equal("down Left 10,20 None; up Left", await ResponseAsync(client));
+
+        // Screen coordinates are the window's origin plus those.
+        var window = (await ElementAsync(client, "MainForm")).GetProperty("frameworkProperties");
+        var (screenX, screenY) = (int.Parse(window.GetProperty("screenX").GetString()!), int.Parse(window.GetProperty("screenY").GetString()!));
+        await ActAsync(client, "press", $$"""{ "x": {{screenX + x + 5}}, "y": {{screenY + y + 6}}, "button": "right" }""");
+        await ActAsync(client, "drag-move", $$"""{ "x": {{screenX + x + 200}}, "y": {{screenY + y + 7}} }""");
+        await ActAsync(client, "release", $$"""{ "x": {{screenX + x + 8}}, "y": {{screenY + y + 9}} }""");
+        var events = await ResponseAsync(client);
+        Assert.StartsWith("down Right 5,6 None; drag ", events);
+        Assert.Contains("drag 200,7", events);
+        Assert.EndsWith("up Right", events);
+
+        await ActAsync(client, "drag", $$"""{ "fromId": "InputPad", "dx": 12, "dy": -4, "steps": 3 }""");
+        Assert.Equal("down Left 60,50 None; drag 64,49; drag 68,48; drag 72,46; up Left", await ResponseAsync(client));
+
+        await ActAsync(client, "right-tap", """{ "id": "InputPad" }""");
+        Assert.Equal("down Right 60,50 None; up Right", await ResponseAsync(client));
+    }
+
+    [Fact]
+    public async Task HeldKeysModifyThePointerAndKeysReachAnyControl()
+    {
+        if (SkipWhenUnsupported()) return;
+        await using var host = await StartHostWithElementAsync("InputPad");
+        using var client = host.CreateClient();
+
+        await ActAsync(client, "keydown", """{ "key": "shift" }""");
+        await ActAsync(client, "tap", """{ "id": "InputPad" }""");
+        Assert.Equal("down Left 60,50 Shift; up Left", await ResponseAsync(client));
+        await ActAsync(client, "keyup", """{ "key": "shift" }""");
+
+        await ActAsync(client, "key", """{ "elementId": "InputPad", "key": "ctrl+Home" }""");
+        Assert.Equal("key Home, Control", await ResponseAsync(client));
+        await ActAsync(client, "scroll", """{ "id": "InputPad", "deltaY": 120 }""");
+        Assert.Equal("wheel -120", await ResponseAsync(client));
+
+        await ActAsync(client, "key", """{ "elementId": "InputBox", "key": "ctrl+a" }""");
+        await ActAsync(client, "key", """{ "elementId": "InputBox", "text": "Hi 5" }""");
+        Assert.Equal("Hi 5", await DevFlowAssert.GetTextAsync(client, "InputBox", TestContext.Current.CancellationToken));
+        await ActAsync(client, "key", """{ "elementId": "InputBox", "key": "Backspace" }""");
+        Assert.Equal("Hi ", await DevFlowAssert.GetTextAsync(client, "InputBox", TestContext.Current.CancellationToken));
+
+        // A held Ctrl makes "a" the select-all shortcut, not a letter; a held Shift makes it a capital.
+        await ActAsync(client, "keydown", """{ "key": "ctrl" }""");
+        await ActAsync(client, "key", """{ "elementId": "InputBox", "key": "a" }""");
+        await ActAsync(client, "keyup", """{ "key": "ctrl" }""");
+        Assert.Equal("Hi ", await DevFlowAssert.GetTextAsync(client, "InputBox", TestContext.Current.CancellationToken));
+        await ActAsync(client, "keydown", """{ "key": "shift" }""");
+        await ActAsync(client, "key", """{ "elementId": "InputBox", "key": "b" }""");
+        await ActAsync(client, "keyup", """{ "key": "shift" }""");
+        await ActAsync(client, "key", """{ "elementId": "InputBox", "key": "c" }""");
+        Assert.Equal("Bc", await DevFlowAssert.GetTextAsync(client, "InputBox", TestContext.Current.CancellationToken));
+
+        // Both keys of a held combination stay down.
+        await ActAsync(client, "keydown", """{ "key": "ctrl+shift" }""");
+        await ActAsync(client, "tap", """{ "id": "InputPad" }""");
+        Assert.Equal("down Left 60,50 Shift, Control; up Left", await ResponseAsync(client));
+        await ActAsync(client, "keyup", """{ "key": "ctrl+shift" }""");
+        await ActAsync(client, "key", """{ "elementId": "InputPad", "key": "ctrl++" }""");
+        Assert.Equal("key Oemplus, Control", await ResponseAsync(client));
+
+        Assert.Contains("unknown key", (await FailAsync(client, "key", """{ "key": "NoSuchKey" }""")).GetProperty("reason").GetString());
+        Assert.Contains("no button is held", (await FailAsync(client, "release", """{ "x": 1, "y": 1 }""")).GetProperty("reason").GetString());
+    }
+
+    [Fact]
+    public async Task ItemsAndMenus_AreInTheTreeAndCanBeTapped()
+    {
+        if (SkipWhenUnsupported()) return;
+        await using var host = await StartHostWithElementAsync("ItemList");
+        using var client = host.CreateClient();
+
+        Assert.Equal("Row 2", (await ElementAsync(client, "ItemList.item[2]")).GetProperty("text").GetString());
+        await ActAsync(client, "tap", """{ "id": "ItemList.item[2]" }""");
+        Assert.Equal("selected 2", await ResponseAsync(client));
+
+        await ActAsync(client, "tap", """{ "id": "MainMenu.FileMenu" }""");
+        await LibreWinFormsHost.WaitForElementAsync(client, "FileDropDown.OpenCommand", TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await ActAsync(client, "tap", """{ "id": "FileDropDown.OpenCommand" }""");
+        Assert.Equal("menu open", await ResponseAsync(client));
+    }
+
+    [Fact]
+    public async Task ModalDialogs_BlockTheirOwnerAndDoNotBlockTheCaller()
+    {
+        if (SkipWhenUnsupported()) return;
+        await using var host = await StartHostWithElementAsync("DialogButton");
+        using var client = host.CreateClient();
+
+        var opened = await ActAsync(client, "tap", """{ "id": "DialogButton" }""");
+        Assert.True(opened.GetProperty("pending").GetBoolean());
+        await LibreWinFormsHost.WaitForElementAsync(client, "CloseDialogButton", TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        Assert.Contains("ChildDialog", (await FailAsync(client, "tap", """{ "id": "ActionButton" }""")).GetProperty("reason").GetString());
+
+        await ActAsync(client, "tap", """{ "id": "CloseDialogButton" }""");
+        for (var i = 0; i < 50 && await ResponseAsync(client) != "dialog OK"; i++)
+            await Task.Delay(100, TestContext.Current.CancellationToken);
+        Assert.Equal("dialog OK", await ResponseAsync(client));
+
+        var failure = await FailAsync(client, "tap", """{ "id": "FailingButton" }""");
+        Assert.Contains("handler failure", failure.GetProperty("exception").GetString());
+    }
+
+    private static Task<JsonElement> ElementAsync(HttpClient client, string id)
+        => DevFlowAssert.GetJsonAsync(client, "/api/v1/ui/elements/" + Uri.EscapeDataString(id), TestContext.Current.CancellationToken);
+
+    private static Task<string> ResponseAsync(HttpClient client)
+        => DevFlowAssert.GetTextAsync(client, "ResponseLabel", TestContext.Current.CancellationToken);
+
+    private static async Task<JsonElement> ActAsync(HttpClient client, string action, string body)
+    {
+        var result = await DevFlowAssert.PostJsonAsync(client, "/api/v1/ui/actions/" + action, body, TestContext.Current.CancellationToken);
+        Assert.True(result.GetProperty("success").GetBoolean(), result.ToString());
+        return result;
+    }
+
+    private static async Task<JsonElement> FailAsync(HttpClient client, string action, string body)
+    {
+        var result = await DevFlowAssert.PostJsonAsync(client, "/api/v1/ui/actions/" + action, body, TestContext.Current.CancellationToken);
+        Assert.False(result.GetProperty("success").GetBoolean(), result.ToString());
+        return result;
+    }
+
     /// <summary>
     /// Starts a host app and waits until the given element is present. The agent answers before the main
     /// form is shown, so interaction tests cannot assume the control tree is populated.

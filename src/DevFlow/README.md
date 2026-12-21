@@ -211,7 +211,7 @@ add on top of the contract, and the tests that enforce both.
 - `LeXtudio.DevFlow.Agent.WinForms.OpenAvalon` (project `LeXtudio.DevFlow.Agent.LibreWinForms`) is the DevFlow runtime package for Windows Forms apps built with OpenAvalon, rendered on the ProGPU/Silk.NET backend on macOS, Linux, and Windows. Like the OpenAvalon WPF package, it compiles the `LeXtudio.DevFlow.Agent.WinForms` sources rather than duplicating them, so the HTTP surface matches the desktop WinForms agent. `LIBREWINFORMS` is defined for the sources so platform differences can be branched where they appear.
 - It is built with `OpenAvalon.Sdk` (`UseWindowsForms`) for `net10.0`; apps use the same SDK, which supplies the platform bootstrap.
 - `LibreWinFormsDevFlowTestApp` is a cross-platform sample app; `LeXtudio.DevFlow.Agent.LibreWinForms.Tests` drives it end to end over HTTP. These tests are not Windows-only — they run on macOS and Linux, and skip when the machine has no .NET 11 SDK (what global.json pins) to build the host app.
-- Desktop WinForms behavior that depends on Win32 does not carry over: tree walking, element queries, `PerformClick`-based tapping, scrolling, and text input are managed WinForms APIs and work, while the agent's Win32 input injection is guarded by `OperatingSystem.IsWindows()` and no-ops elsewhere.
+- Input does not depend on Win32: click, press, drag, move, wheel, right-tap, key and held keys are delivered in-process through OpenAvalon's own input entry point on every platform. See the agent's README for the details.
 
 ## Jalium support preview
 

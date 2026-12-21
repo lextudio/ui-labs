@@ -8,7 +8,7 @@ using Microsoft.Maui.DevFlow.Agent.Core;
 
 namespace LeXtudio.DevFlow.Agent.WinForms;
 
-public sealed class WinFormsAgentService(AgentOptions? options = null) : DevFlowAgentServiceBase(options)
+public sealed partial class WinFormsAgentService(AgentOptions? options = null) : DevFlowAgentServiceBase(options)
 {
     private readonly WinFormsVisualTreeWalker _walker = new();
 
@@ -30,6 +30,15 @@ public sealed class WinFormsAgentService(AgentOptions? options = null) : DevFlow
             selectorScreenshots = true,
             tap = true,
             scroll = true,
+#if LIBREWINFORMS
+            click = true,
+            press = true,
+            drag = true,
+            move = true,
+            rightTap = true,
+            key = true,
+            keyHold = true,
+#endif
             structuredErrors = true,
             appTheme = false,
             webview = webViewAvailable,
@@ -39,8 +48,9 @@ public sealed class WinFormsAgentService(AgentOptions? options = null) : DevFlow
     }
 
     protected override Task<string?> GetApplicationNameAsync() => Task.FromResult(Application.ProductName);
-    protected override Task<List<ElementInfo>> BuildTreeAsync() => Task.FromResult(_walker.WalkTree());
-    protected override Task<ElementInfo?> FindElementAsync(string id) => Task.FromResult(_walker.FindElementById(id));
+    protected override Task<List<ElementInfo>> BuildTreeAsync() => InvokeOnUiThread(_walker.WalkTree);
+    protected override Task<ElementInfo?> FindElementAsync(string id) => InvokeOnUiThread(() => _walker.FindElementById(id));
+    protected override Task<T> DispatchOnUIThreadAsync<T>(Func<T> callback) => InvokeOnUiThread(callback);
 
     protected override Task<object?> GetWebViewContextsAsync()
     {
@@ -59,28 +69,31 @@ public sealed class WinFormsAgentService(AgentOptions? options = null) : DevFlow
 
     protected override Task<List<ElementInfo>> QueryElementsAsync(string? type = null, string? automationId = null, string? text = null, int maxResults = 50, int maxDepth = 24)
     {
-        var all = new List<ElementInfo>();
-        foreach (var root in _walker.WalkTree()) Flatten(root, all);
-        return Task.FromResult(all.Where(e =>
+        return InvokeOnUiThread(() =>
+        {
+            var all = new List<ElementInfo>();
+            foreach (var root in _walker.WalkTree()) Flatten(root, all);
+            return all.Where(e =>
             (string.IsNullOrWhiteSpace(type) || string.Equals(e.Type, type, StringComparison.OrdinalIgnoreCase)) &&
             (string.IsNullOrWhiteSpace(automationId) || string.Equals(e.AutomationId, automationId, StringComparison.OrdinalIgnoreCase)) &&
             (string.IsNullOrWhiteSpace(text) || (e.Text?.Contains(text, StringComparison.OrdinalIgnoreCase) == true))
-        ).ToList());
+            ).ToList();
+        });
     }
 
     protected override Task<byte[]?> CaptureScreenshotAsync(string? elementId = null, string? selector = null)
     {
-        Control? control = null;
-        if (!string.IsNullOrWhiteSpace(elementId))
-            control = _walker.ResolveControlById(elementId);
-        else if (!string.IsNullOrWhiteSpace(selector))
-            control = ResolveBySelector(selector);
+        return InvokeOnUiThread(() =>
+        {
+            Control? control = null;
+            if (!string.IsNullOrWhiteSpace(elementId))
+                control = _walker.ResolveControlById(elementId);
+            else if (!string.IsNullOrWhiteSpace(selector))
+                control = ResolveBySelector(selector);
 
-        if (control != null)
-            return Task.FromResult(CaptureControl(control));
-
-        var form = Application.OpenForms.Cast<Form>().FirstOrDefault(f => f.Visible);
-        return Task.FromResult(form == null ? null : CaptureControl(form));
+            control ??= Application.OpenForms.Cast<Form>().FirstOrDefault(f => f.Visible);
+            return control == null ? null : CaptureControl(control);
+        });
     }
 
     protected override Task<bool> TryTapAsync(string elementId)
@@ -122,6 +135,7 @@ public sealed class WinFormsAgentService(AgentOptions? options = null) : DevFlow
             && WindowsNativeInput.IsForegroundWindow(window.Handle);
     }
 
+#if !LIBREWINFORMS
     protected override Task<object?> TryTapResponseAsync(string elementId)
     {
         return InvokeOnUiThread<object?>(() =>
@@ -132,18 +146,19 @@ public sealed class WinFormsAgentService(AgentOptions? options = null) : DevFlow
 
             return ActionSimulationExecutor.Execute(
                 () => WindowsNativeActions.TryTap(control, TryGetScreenPoint, CanReceiveNativeInput) ? CreateSuccessResult(SimulationModes.Native, elementId) : null,
-                () =>
-                {
-                    if (control is Button button)
-                    {
-                        button.PerformClick();
-                        return CreateSuccessResult(SimulationModes.Semantic, elementId);
-                    }
-
-                    _ = control.Focus();
-                    return CreateSuccessResult(SimulationModes.Semantic, elementId);
-                });
+                () => TapControl(control, elementId));
         });
+    }
+#endif
+
+    private static ActionSimulationResult TapControl(Control control, string elementId)
+    {
+        if (control is Button button)
+            button.PerformClick();
+        else
+            _ = control.Focus();
+
+        return CreateSuccessResult(SimulationModes.Semantic, elementId);
     }
 
     protected override Task<bool> TryScrollAsync(string elementId, double deltaX, double deltaY)
@@ -153,15 +168,20 @@ public sealed class WinFormsAgentService(AgentOptions? options = null) : DevFlow
             var control = _walker.ResolveControlById(elementId);
             if (control is ScrollableControl scrollable)
             {
-                var current = scrollable.AutoScrollPosition;
-                var x = Math.Max(0, -current.X + (int)deltaX);
-                var y = Math.Max(0, -current.Y + (int)deltaY);
-                scrollable.AutoScrollPosition = new Point(x, y);
+                ScrollBy(scrollable, deltaX, deltaY);
                 return true;
             }
 
             return false;
         });
+    }
+
+    private static void ScrollBy(ScrollableControl scrollable, double deltaX, double deltaY)
+    {
+        var current = scrollable.AutoScrollPosition;
+        scrollable.AutoScrollPosition = new Point(
+            Math.Max(0, -current.X + (int)deltaX),
+            Math.Max(0, -current.Y + (int)deltaY));
     }
 
     protected override Task<bool> TryFillAsync(string elementId, string text)
@@ -240,6 +260,7 @@ public sealed class WinFormsAgentService(AgentOptions? options = null) : DevFlow
         });
     }
 
+#if !LIBREWINFORMS
     protected override Task<object?> TryKeyAsync(string? elementId, string? key, string? text)
     {
         if (string.IsNullOrWhiteSpace(elementId))
@@ -277,6 +298,7 @@ public sealed class WinFormsAgentService(AgentOptions? options = null) : DevFlow
             return null;
         });
     }
+#endif
 
     protected override Task<bool> TryBackAsync() => Task.FromResult(false);
     protected override Task<object?> TryBackResponseAsync() => Task.FromResult<object?>(null);
