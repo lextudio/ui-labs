@@ -1236,15 +1236,23 @@ public abstract partial class DevFlowAgentServiceBase : DevFlowAgentService
     // assembly was read on each pass: assemblies are examined in load order.
     private void AddActionDefinitions(Assembly asm)
     {
-        Type[] types;
-        try { types = asm.GetTypes(); } catch { return; }
-
-        foreach (var type in types)
+        foreach (var type in LoadableTypes(asm.GetTypes))
         {
             // A type whose members or attributes cannot be loaded (a missing optional dependency)
             // must not hide the actions of every other type: the assembly is not read again.
             try { AddActionDefinitions(type); } catch { }
         }
+    }
+
+    /// <summary>
+    /// The types of an assembly that load. One type that cannot (it derives from a class of an
+    /// assembly the app does not ship, such as Windows Forms on macOS) must not hide the others.
+    /// </summary>
+    internal static IEnumerable<Type> LoadableTypes(Func<Type[]> getTypes)
+    {
+        try { return getTypes(); }
+        catch (ReflectionTypeLoadException e) { return e.Types.Where(t => t != null)!; }
+        catch { return Array.Empty<Type>(); }
     }
 
     private void AddActionDefinitions(Type type)

@@ -23,6 +23,15 @@ public sealed class ActionDiscoveryTests
     }
 
     [Fact]
+    public void TheTypesThatLoadAreReadWhenOthersOfTheAssemblyDoNot()
+    {
+        var types = DevFlowAgentServiceBase.LoadableTypes(() => throw new System.Reflection.ReflectionTypeLoadException(
+            new Type?[] { typeof(ActionDiscoveryTests), null }, new Exception?[] { null, new FileNotFoundException("System.Windows.Forms") }));
+
+        Assert.Equal(new[] { typeof(ActionDiscoveryTests) }, types);
+    }
+
+    [Fact]
     public void AnActionOfAReferencingAssemblyIsFound()
     {
         var agent = new StubAgentService(new List<ElementInfo>());
