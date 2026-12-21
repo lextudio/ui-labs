@@ -1,7 +1,7 @@
 name: Publish DevFlow GitHub Packages
 
-# Packs the DevFlow agent packages and publishes them to the lextudio GitHub Packages feed ONLY (nothing here
-# touches nuget.org; that release is the separate dist.publish2nugetdotorg.bat step), so consumers
+# Packs the DevFlow agent, driver, Inspector, broker and MCP packages and publishes them to the lextudio
+# GitHub Packages feed ONLY (nothing here touches nuget.org; that release is the separate dist.publish2nugetdotorg.bat step), so consumers
 # (AvalonDock, OpenDevelop) can pin a build of this tree.
 # Every run publishes a NEW, increasing prerelease version: <next patch after the newest stable
 # LeXtudio.DevFlow.Agent.Core on nuget.org>-<label>.<run number>, e.g. 0.3.2-preview.57. SemVer orders it
@@ -14,6 +14,8 @@ on:
     paths:
       - 'src/DevFlow/**'
       - 'external/cliclick-sharp/**'
+      # The Inspector and the broker are compiled from this submodule.
+      - 'external/maui-labs'
       - '.github/workflows/publish-github-packages.yml'
   workflow_dispatch:
     inputs:
@@ -156,6 +158,9 @@ jobs:
             src/DevFlow/LeXtudio.DevFlow.Agent.WinForms/LeXtudio.DevFlow.Agent.WinForms.csproj
             src/DevFlow/LeXtudio.DevFlow.Agent.LibreWinForms/LeXtudio.DevFlow.Agent.LibreWinForms.csproj
             src/DevFlow/LeXtudio.DevFlow.Driver/LeXtudio.DevFlow.Driver.csproj
+            src/DevFlow/LeXtudio.DevFlow.Inspector/LeXtudio.DevFlow.Inspector.csproj
+            src/DevFlow/LeXtudio.DevFlow.Broker/LeXtudio.DevFlow.Broker.csproj
+            src/DevFlow/LeXtudio.DevFlow.Mcp/LeXtudio.DevFlow.Mcp.csproj
           )
           for project in "${projects[@]}"; do
             # GitVersion would derive its own version from the tree; the computed prerelease version is forced instead.
