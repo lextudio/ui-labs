@@ -30,7 +30,7 @@ public class LibreWpfLinuxInputTests
         var port = GetFreePort();
         await using var host = StartTestApp(port);
         using var client = new HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{port}") };
-        await PollStatusAsync(client);
+        await PollStatusAsync(client, host);
 
         var (cx, cy) = await GetButtonCenterAsync(client);
         var click = await PostAsync(client, "/api/v1/ui/actions/click", new { x = cx, y = cy, global = false });
@@ -47,7 +47,7 @@ public class LibreWpfLinuxInputTests
         var port = GetFreePort();
         await using var host = StartTestApp(port);
         using var client = new HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{port}") };
-        await PollStatusAsync(client);
+        await PollStatusAsync(client, host);
 
         // The native click response echoes the screen point it resolved the window point to, which is
         // the only reliable way to get screen coordinates without guessing the window origin.
@@ -124,7 +124,7 @@ public class LibreWpfLinuxInputTests
         return doc.RootElement.Clone();
     }
 
-    private static async Task PollStatusAsync(HttpClient client)
+    private static async Task PollStatusAsync(HttpClient client, TestApp host)
     {
         var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(60);
         while (DateTime.UtcNow < deadline)
@@ -138,10 +138,14 @@ public class LibreWpfLinuxInputTests
             catch (HttpRequestException) { }
             catch (TaskCanceledException) { }
 
+            // A crash at startup is final, and what the app printed says why.
+            if (host.HasExited)
+                throw new InvalidOperationException($"The LibreWPF test app ended before its agent answered. Its output:\n{host.Output}");
+
             await Task.Delay(250);
         }
 
-        throw new InvalidOperationException("The LibreWPF test app's agent did not become reachable.");
+        throw new InvalidOperationException($"The LibreWPF test app's agent did not become reachable. The app's output:\n{host.Output}");
     }
 
     private static TestApp StartTestApp(int port)
@@ -160,11 +164,6 @@ public class LibreWpfLinuxInputTests
         };
         psi.Environment["DEVFLOW_AGENT_PORT"] = port.ToString();
         var process = Process.Start(psi) ?? throw new InvalidOperationException("Could not start the test app.");
-        // Drain the pipes so a chatty app cannot block on a full buffer.
-        process.OutputDataReceived += (_, _) => { };
-        process.ErrorDataReceived += (_, _) => { };
-        process.BeginOutputReadLine();
-        process.BeginErrorReadLine();
         return new TestApp(process);
     }
 
@@ -179,7 +178,34 @@ public class LibreWpfLinuxInputTests
     private sealed class TestApp : IAsyncDisposable
     {
         private readonly Process _process;
-        public TestApp(Process process) => _process = process;
+        private readonly StringBuilder _output = new();
+
+        public TestApp(Process process)
+        {
+            _process = process;
+            // Reading the pipes also keeps a chatty app from blocking on a full buffer.
+            process.OutputDataReceived += (_, e) => Append(e.Data);
+            process.ErrorDataReceived += (_, e) => Append(e.Data);
+            process.BeginOutputReadLine();
+            process.BeginErrorReadLine();
+        }
+
+        public bool HasExited => _process.HasExited;
+
+        public string Output
+        {
+            get
+            {
+                lock (_output)
+                    return _output.ToString();
+            }
+        }
+
+        private void Append(string? line)
+        {
+            lock (_output)
+                _output.AppendLine(line);
+        }
 
         public ValueTask DisposeAsync()
         {
