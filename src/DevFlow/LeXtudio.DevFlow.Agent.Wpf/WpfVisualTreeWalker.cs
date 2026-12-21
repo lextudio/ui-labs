@@ -137,7 +137,7 @@ public class WpfVisualTreeWalker : IVisualTreeWalker
         return info;
     }
 
-    private string GetStableId(DependencyObject element)
+    internal string GetStableId(DependencyObject element)
     {
         return _stableIds.GetValue(element, static obj =>
         {

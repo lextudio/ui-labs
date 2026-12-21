@@ -36,6 +36,22 @@ The LibreWPF agent exposes a `wpf.menu-popup-diagnostics` invoke action for diag
 
 `GET /api/v1/ui/screenshot?id=<id>` captures the native window an element is shown in. The id of a window gives the complete window with its title bar. Open popups (drop-downs, context menus, submenus, tooltips) are listed as `PopupRoot` at the top level of `/api/v1/ui/tree`, after the windows; that id gives the complete popup, and an element inside one is cropped out of it. A window or popup that is not on screen gives an error. A screenshot of a window does not include the popups over it.
 
+## Frame times and drawing quality
+
+On an OpenAvalon version that publishes WPF's trace events, the agent offers the `openavalon.rendering` extension. The Inspector shows it as the **Rendering** tab, and the MCP server as the `devflow_rendering_*` tools. The recorder is off until somebody reads, and stops 10 seconds after the last read.
+
+| Route under `/api/v1/ext/openavalon.rendering` | Returns |
+| --- | --- |
+| `GET summary?budget=16.7` | Frames per second, frames over the budget, average time of each stage, and the stage to blame |
+| `GET frames?after=<sequence>&limit=<n>` | One record per presented frame. Continue with the returned `last` |
+| `POST details` with `{"seconds": 5}`, then `GET details` | What each element cost to measure, arrange and draw. Recording slows the application |
+| `POST details/stop` | Stops that recording early |
+| `GET trace` | Recorded stages and elements as a Chrome trace for [ui.perfetto.dev](https://ui.perfetto.dev) |
+| `GET explain?element=<id>` | Position and scale in device pixels, the properties that decide sharpness, and findings |
+| `GET capture?window=<n>` | The window's content as the renderer draws it (PNG, without the title bar) |
+
+An idle window presents no frames, because WPF draws only when something changes. With `EnableProfiler`, the profiler's `fps` is the number of frames really presented instead of an estimate.
+
 ## Related Packages
 
 - [LeXtudio.DevFlow.Agent.Core](https://www.nuget.org/packages/LeXtudio.DevFlow.Agent.Core)

@@ -19,6 +19,9 @@ The server speaks MCP over stdio, so a host process must not write to stdout.
 | `devflow_clear` | Empty an editable control |
 | `devflow_screenshot` | PNG of the window or one element |
 | `devflow_assert` | PASS/FAIL for a property against an expected value |
+| `devflow_rendering_summary` | Real frames per second, and the stage that makes frames slow (OpenAvalon WPF only) |
+| `devflow_rendering_details` | The elements that cost most, from a short recording (OpenAvalon WPF only) |
+| `devflow_rendering_explain` | Why an element looks blurred or uneven (OpenAvalon WPF only) |
 
 Every tool maps to an endpoint the desktop agents actually serve. Tools for capabilities the agents
 answer with `not_supported` are left out until those are implemented - storage, sensors, jobs and

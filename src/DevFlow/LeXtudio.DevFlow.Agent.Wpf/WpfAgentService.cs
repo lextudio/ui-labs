@@ -22,9 +22,26 @@ public sealed class WpfAgentService : DevFlowAgentServiceBase
     private string _themeOverride = "system";
 
     public WpfAgentService(AgentOptions? options = null)
+#if LIBREWPF
+        : this(options ?? new AgentOptions(), new Rendering.RenderingInspector())
+    {
+    }
+
+    // The base constructor registers the routes of every extension, so the inspector must be in the options before it runs.
+    private WpfAgentService(AgentOptions options, Rendering.RenderingInspector inspector)
+        : base(inspector.AddTo(options))
+    {
+        inspector.Attach(_treeWalker, DispatchToApplicationAsync);
+    }
+
+    protected override Microsoft.Maui.DevFlow.Agent.Core.Profiling.IProfilerCollector CreateProfilerCollector()
+        => new Microsoft.Maui.DevFlow.Agent.Core.Profiling.RuntimeProfilerCollector(
+            new Rendering.RenderedFrameStats(Rendering.RenderingRecorder.Shared));
+#else
         : base(options)
     {
     }
+#endif
 
     protected override string AgentId => "LeXtudio.DevFlow.Agent";
     protected override string AgentName => "LeXtudio.DevFlow.Agent";

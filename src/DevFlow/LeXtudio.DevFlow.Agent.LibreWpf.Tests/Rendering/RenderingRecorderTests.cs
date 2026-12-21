@@ -1,0 +1,199 @@
+using System.Diagnostics;
+using System.Diagnostics.Tracing;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using LeXtudio.DevFlow.Agent.Wpf.Rendering;
+using Microsoft.Maui.DevFlow.Agent.Core;
+using Xunit;
+
+namespace LeXtudio.DevFlow.Agent.LibreWpf.Tests.Rendering;
+
+public sealed class RenderingRecorderTests : IDisposable
+{
+    private readonly RenderingRecorder _recorder = new();
+    private readonly RenderingInspector _inspector;
+
+    public RenderingRecorderTests() => _inspector = new RenderingInspector(_recorder);
+
+    public void Dispose() => _recorder.Dispose();
+
+    [Fact]
+    public void ReadsThatStopAtTheLimitContinueWithTheNextFrame()
+    {
+        Present(5);
+        Assert.Equal([1, 2], Sequences(after: 0, limit: 2));
+        Assert.Equal([3, 4], Sequences(after: 2, limit: 2));
+        Assert.Equal([5], Sequences(after: 4, limit: 2));
+        Assert.Empty(Sequences(after: 5, limit: 2));
+        Assert.Equal([4, 5], Sequences(after: null, limit: 2));
+
+        // From an earlier run of the application.
+        Assert.Equal([1, 2], Sequences(after: 900, limit: 2));
+    }
+
+    [Fact]
+    public void AReaderThatFallsBehindIsToldHowManyFramesItMissed()
+    {
+        Present(RenderingRecorder.FrameCapacity + 10);
+        var (frames, missed) = _recorder.ReadFrames(3, 1);
+        Assert.Equal(7, missed);
+        Assert.Equal(11, Assert.Single(frames).Sequence);
+    }
+
+    [Fact]
+    public void FramesRouteReturnsTheLastSequenceThatItReallySent()
+    {
+        Present(5);
+        var body = Body(_inspector.Frames(Request(("after", "0"), ("limit", "2"))));
+        Assert.Equal(2, (long)body["last"]!);
+        Assert.Equal(body["stages"]!.AsArray().Count, body["frames"]![0]!["stageMs"]!.AsArray().Count);
+        Assert.Equal("measure", (string)body["stages"]![(int)FrameStage.Measure]!);
+
+        var frames = _recorder.ReadFrames(0, 2).Frames;
+        Assert.Equal([0, 10], frames.Select(frame => frame.IntervalTicks));
+
+        body = Body(_inspector.Frames(Request(("after", "5"))));
+        Assert.Equal(5, (long)body["last"]!);
+    }
+
+    [Fact]
+    public void SummaryIsIdleWithoutFrames()
+    {
+        var body = Body(_inspector.Summary(Request()));
+        Assert.Equal("idle", (string)body["state"]!);
+        Assert.StartsWith("Idle", (string)body["verdict"]!);
+        Assert.Null(body["longestMs"]);
+        Assert.Equal(0, (double)body["framesPerSecond"]!);
+    }
+
+    [Fact]
+    public void SummaryNamesLayoutWhenLayoutMakesFramesSlow()
+    {
+        var now = Stopwatch.GetTimestamp();
+        var ms = Stopwatch.Frequency / 1000;
+        _recorder.Touch();
+        for (var frame = 0; frame < 5; frame++)
+        {
+            var start = now + frame * 60 * ms;
+            _recorder.Record(7001, 0, "[1]", start);
+            _recorder.Record(7010, 0, "[1]", start + ms);
+            _recorder.Record(7012, 0, "[1]", start + 50 * ms);
+            _recorder.Record(7002, 0, "[]", start + 51 * ms);
+            _recorder.Record(11034, 3, null, start + 52 * ms);
+            _recorder.Record(11035, 3, null, start + 53 * ms);
+        }
+
+        var body = Body(_inspector.Summary(Request()));
+        Assert.Equal("layout", (string)body["cause"]!);
+        Assert.Equal(5, (int)body["overBudget"]!);
+        Assert.Equal(49, (double)body["averageStageMs"]!["arrange"]!, 0.1);
+
+        body = Body(_inspector.Summary(Request(("budget", "100"))));
+        Assert.Equal("none", (string)body["cause"]!);
+    }
+
+    [Fact]
+    public void TwoWindowsDoNotAddUpToOneRate()
+    {
+        var frames = Enumerable.Range(0, 180).Select(i => new RenderedFrame(i, i % 3 == 0 ? 1 : 2, 0, new long[RenderedFrame.StageCount]));
+        Assert.Equal(60, RenderedFrameStats.PresentedPerSecond(frames, 2));
+        Assert.Equal(0, RenderedFrameStats.PresentedPerSecond([], 2));
+    }
+
+    [Fact]
+    public void ReadsRealEventsAndRaisesAndLowersTheirLevel()
+    {
+        // The WPF of the test host is older than its trace source, so this stands in for it.
+        using var source = new EventSource(RenderingRecorder.WpfSource, EventSourceSettings.EtwSelfDescribingEventFormat);
+        Assert.False(source.IsEnabled());
+
+        _recorder.Touch();
+        Assert.True(source.IsEnabled(EventLevel.Informational, (EventKeywords)0x100));
+        Assert.False(source.IsEnabled(EventLevel.Verbose, (EventKeywords)0x100));
+
+        _recorder.StartDetails(TimeSpan.FromMinutes(1));
+        Assert.True(source.IsEnabled(EventLevel.Verbose, (EventKeywords)0x100));
+        Write(source, 11, "[42,\"System.Windows.Controls.TextBlock\",\"\",7]");
+        Write(source, 7013, "[42,0,0,100,26.5]");
+        Write(source, 7014, "[42,0,0,100,26.5]");
+
+        _recorder.StopDetails();
+        Assert.True(source.IsEnabled(EventLevel.Informational, (EventKeywords)0x100));
+        Assert.False(source.IsEnabled(EventLevel.Verbose, (EventKeywords)0x100));
+        Write(source, 7013, "[42,0,0,100,26.5]");
+        Write(source, 7014, "[42,0,0,100,26.5]");
+
+        var (costs, typeNames, seconds) = _recorder.ReadDetails();
+        Assert.Equal(1, Assert.Single(costs).Value.Counts[(int)ElementWork.Arrange]);
+        Assert.InRange(seconds, 0, 30);
+
+        var body = _inspector.DescribeCosts(costs, typeNames, seconds, new() { [42] = ("title", "TextBlock") });
+        Assert.Equal("TextBlock", (string)body["byType"]![0]!["type"]!);
+        Assert.Equal("title", (string)body["byElement"]![0]!["element"]!);
+        Assert.Equal(1, (int)body["byElement"]![0]!["arrangeCount"]!);
+
+        // An element that is gone keeps the type from its event and has no id to select.
+        body = _inspector.DescribeCosts(costs, typeNames, seconds, new());
+        Assert.Equal("TextBlock", (string)body["byElement"]![0]!["type"]!);
+        Assert.Null(body["byElement"]![0]!["element"]);
+    }
+
+    [Fact]
+    public void TheTraceHasOneCompleteEventForEachIntervalWithTheOuterOneFirst()
+    {
+        var ms = Stopwatch.Frequency / 1000;
+        var text = RenderingInspector.WriteTrace(
+            [
+                new((byte)ElementWork.Arrange, true, 1, 42, 10 * ms, 12 * ms),
+                new((byte)FrameStage.Arrange, false, 1, 0, 10 * ms, 15 * ms),
+            ],
+            new() { [42] = "System.Windows.Controls.TextBlock" });
+
+        using var trace = JsonDocument.Parse(text);
+        var events = trace.RootElement.GetProperty("traceEvents");
+        Assert.Equal(["Arrange", "Arrange TextBlock"], events.EnumerateArray().Select(e => e.GetProperty("name").GetString()));
+        Assert.Equal((0, 5000), (events[0].GetProperty("ts").GetDouble(), events[0].GetProperty("dur").GetDouble()));
+        Assert.All(events.EnumerateArray(), e => Assert.Equal("X", e.GetProperty("ph").GetString()));
+    }
+
+    [Theory]
+    [InlineData("[42,100]", 42)]
+    [InlineData("[42]", 42)]
+    [InlineData("[]", null)]
+    [InlineData("[\"a\"]", null)]
+    [InlineData("", null)]
+    [InlineData(null, null)]
+    public void ReadsTheElementFromTheArguments(string? arguments, int? expected) =>
+        Assert.Equal(expected, (int?)RenderingRecorder.ReadElement(arguments));
+
+    private void Present(int count)
+    {
+        _recorder.Touch();
+        for (var time = 1; time <= count; time++)
+        {
+            _recorder.Record(11034, 1, null, time * 10);
+            _recorder.Record(11035, 1, null, time * 10 + 1);
+        }
+    }
+
+    private IEnumerable<long> Sequences(long? after, int limit) =>
+        _recorder.ReadFrames(after, limit).Frames.Select(frame => frame.Sequence);
+
+    private static HttpRequest Request(params (string Name, string Value)[] query) =>
+        new() { QueryParams = query.ToDictionary(item => item.Name, item => item.Value) };
+
+    private static JsonObject Body(HttpResponse response) => JsonNode.Parse(response.Body!)!.AsObject();
+
+    [EventData]
+    private sealed class Payload
+    {
+        public int Id { get; set; }
+        public string Arguments { get; set; } = "";
+    }
+
+    private static void Write(EventSource source, int id, string arguments)
+    {
+        var level = id is 11 or 7013 or 7014 ? EventLevel.Verbose : EventLevel.Informational;
+        source.Write("event", new EventSourceOptions { Level = level, Keywords = (EventKeywords)0x101 }, new Payload { Id = id, Arguments = arguments });
+    }
+}

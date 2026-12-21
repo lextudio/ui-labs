@@ -181,6 +181,82 @@ public static class DevFlowTools
             : $"FAIL: {resolvedId}.{propertyName} is \"{actual}\", expected \"{expectedValue}\"";
     }
 
+    [McpServerTool(Name = "devflow_rendering_summary"), Description(
+        "Why is this OpenAvalon application slow, now? Returns the real presented frames per second, how many recent frames " +
+        "were over the budget, the average time of each stage, and a verdict that names the stage to blame. Make the " +
+        "application do the slow thing first: WPF draws only when something changes, so an idle window has no frames.")]
+    public static Task<string> RenderingSummary(
+        [Description("Milliseconds that one frame may take. The default is 16.7, one interval of a 60 Hz display.")]
+        double? budgetMs = null,
+        [Description("Agent HTTP port. Optional when only one agent is registered for this project.")]
+        int? agentPort = null)
+        => WithRenderingAsync(agentPort, async (agent, path) =>
+        {
+            var parameters = budgetMs is { } budget
+                ? JsonSerializer.SerializeToElement(new Dictionary<string, double> { ["budget"] = budget })
+                : (JsonElement?)null;
+
+            // The first call starts the recorder, so it has nothing to report yet.
+            await agent.CallExtensionToolAsync("GET", path + "/summary", parameters);
+            await Task.Delay(TimeSpan.FromSeconds(2));
+            return await agent.CallExtensionToolAsync("GET", path + "/summary", parameters);
+        });
+
+    [McpServerTool(Name = "devflow_rendering_details"), Description(
+        "Which elements make an OpenAvalon application slow? Records every measure, arrange and draw for a few seconds, then " +
+        "returns the most expensive types and elements with their IDs. Use it after devflow_rendering_summary blames " +
+        "layout. The application is slower during the recording, so compare shares, not milliseconds.")]
+    public static Task<string> RenderingDetails(
+        [Description("Seconds to record, from 0.5 to 20.")] double seconds = 3,
+        [Description("Agent HTTP port. Optional when only one agent is registered for this project.")]
+        int? agentPort = null)
+        => WithRenderingAsync(agentPort, async (agent, path) =>
+        {
+            seconds = double.IsFinite(seconds) ? Math.Clamp(seconds, 0.5, 20) : 3;
+            await agent.CallExtensionToolAsync("POST", path + "/details",
+                JsonSerializer.SerializeToElement(new Dictionary<string, double> { ["seconds"] = seconds }));
+            await Task.Delay(TimeSpan.FromSeconds(seconds + 0.2));
+            return await agent.CallExtensionToolAsync("GET", path + "/details");
+        });
+
+    [McpServerTool(Name = "devflow_rendering_explain"), Description(
+        "Why does this element of an OpenAvalon application look blurred or uneven? Returns its position and scale in device " +
+        "pixels, the properties that decide sharpness and where each one was set, and findings in plain words.")]
+    public static Task<string> RenderingExplain(
+        [Description("Element ID from the visual tree.")] string elementId,
+        [Description("Agent HTTP port. Optional when only one agent is registered for this project.")]
+        int? agentPort = null)
+        => WithRenderingAsync(agentPort, (agent, path) => agent.CallExtensionToolAsync("GET", path + "/explain",
+            JsonSerializer.SerializeToElement(new Dictionary<string, string> { ["element"] = elementId })));
+
+    private static async Task<string> WithRenderingAsync(int? agentPort, Func<AgentClient, string, Task<string>> read)
+    {
+        const string extension = "openavalon.rendering";
+        using var agent = await Session.GetAgentClientAsync(agentPort);
+
+        // These routes never change the application, so they must also work while the Inspector is driving it.
+        agent.AutoAcquireMutationLease = false;
+        if (!(await agent.GetExtensionsAsync()).ContainsKey(extension))
+        {
+            return "This application does not report its frames. It needs WPF on an OpenAvalon version that publishes trace events, " +
+                "and a DevFlow agent that reads them.";
+        }
+
+        try
+        {
+            return await read(agent, "/api/v1/ext/" + extension);
+        }
+        catch (HttpRequestException ex) when (ex.StatusCode is { } status)
+        {
+            return status switch
+            {
+                System.Net.HttpStatusCode.NotFound => "No such element. Read the tree again: IDs change when the UI is rebuilt.",
+                System.Net.HttpStatusCode.NotImplemented => "This OpenAvalon version cannot do that on this platform.",
+                _ => $"The agent refused the request ({(int)status}).",
+            };
+        }
+    }
+
     private static class ToolJson
     {
         /// <summary>
