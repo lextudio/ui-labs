@@ -56,7 +56,7 @@ public sealed class DevFlowMcpSession
             return agent.Port;
         }
 
-        var brokerPort = await BrokerClient.EnsureBrokerRunningAsync().ConfigureAwait(false);
+        var brokerPort = await LeXtudio.DevFlow.Broker.BrokerStarter.EnsureRunningAsync().ConfigureAwait(false);
         var agents = brokerPort is null ? null : await BrokerClient.ListAgentsAsync(brokerPort.Value).ConfigureAwait(false);
         if (agents is { Length: 1 })
         {

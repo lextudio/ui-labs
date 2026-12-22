@@ -166,7 +166,7 @@ You can override the port at build time with `dotnet build -p:MauiDevFlowPort=95
 | `POST /api/v1/ui/actions/scroll` | Scroll an element with body `{ "id": "<element-id>", "deltaX": 0, "deltaY": 600 }`. |
 | `GET /api/v1/invoke/actions` | List discovered `[DevFlowAction]` methods with their parameters. |
 | `POST /api/v1/invoke/actions/{name}` | Invoke a `[DevFlowAction]` method with body `{ "args": [...] }`. |
-| `GET /api/v1/network/requests?count=&host=&method=&status=` | List captured HTTP requests (apps opt in via `DevFlowHttp.CreateClient()`). |
+| `GET /api/v1/network/requests?limit=&host=&method=&status=` | List captured HTTP requests (apps opt in via `DevFlowHttp.CreateClient()`). |
 | `GET /api/v1/network/requests/<id>` | Full detail (headers/body) for one captured request. |
 | `DELETE /api/v1/network/requests` | Clear the captured network log. |
 | `GET /api/v1/alert/detect` | Detect a native dialog box (Win32 `#32770` class) and return its message/buttons. |

@@ -31,6 +31,55 @@ public sealed class AgentDiscoveryTests
         Assert.Equal(service.Port, status!.Port);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Agent_IsInTheBrokersListWhileItRuns(bool dispose)
+    {
+        using var other = new TcpListener(IPAddress.Loopback, 0);
+        other.Start();
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(Token);
+        using var broker = new BrokerServer(AgentTestHarness.GetFreePort()) { PersistState = false };
+
+        // The agent starts first: it must not wait for the broker, and must find it later.
+        using var service = new StubAgentService(
+            [], new AgentOptions { Port = ((IPEndPoint)other.LocalEndpoint).Port }, broker.Port);
+        service.Start();
+        var run = broker.RunAsync(stop.Token);
+        try
+        {
+            var agent = Assert.Single(await WaitForAgentsAsync(broker, 1));
+            Assert.Equal("Stub", agent.AppName);
+            Assert.Equal("stub", agent.Framework);
+            Assert.Equal(Environment.ProcessId, agent.ProcessId);
+            Assert.Equal(service.Port, agent.Port);
+
+            if (dispose)
+                service.Dispose();
+            else
+                await service.StopAsync();
+            Assert.Empty(await WaitForAgentsAsync(broker, 0));
+        }
+        finally
+        {
+            stop.Cancel();
+            await run.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None);
+        }
+    }
+
+    /// <summary>A broker can take over 5 seconds to start, and an agent retries every 15 seconds at most.</summary>
+    private static async Task<AgentRegistration[]> WaitForAgentsAsync(BrokerServer broker, int count)
+    {
+        AgentRegistration[]? agents = null;
+        for (var i = 0; i < 300 && agents?.Length != count; i++)
+        {
+            await Task.Delay(100, Token);
+            agents = await BrokerClient.ListAgentsAsync(broker.Port);
+        }
+
+        return agents ?? throw new InvalidOperationException("The broker did not answer.");
+    }
+
     [Fact]
     public async Task IosBridge_RegistersDesktopAgentWithItsIdentity()
     {
@@ -50,14 +99,7 @@ public sealed class AgentDiscoveryTests
                 return client.GetStream();
             });
 
-            AgentRegistration[]? agents = null;
-            for (var i = 0; i < 300 && agents is not { Length: 1 }; i++)
-            {
-                await Task.Delay(100, Token);
-                agents = await BrokerClient.ListAgentsAsync(broker.Port);
-            }
-
-            var agent = Assert.Single(agents!);
+            var agent = Assert.Single(await WaitForAgentsAsync(broker, 1));
             Assert.Equal("Stub", agent.AppName);
             Assert.Equal("stub", agent.Framework);
             Assert.Equal(Environment.ProcessId, agent.ProcessId);
@@ -77,6 +119,28 @@ public sealed class AgentDiscoveryTests
             stop.Cancel();
             await run.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None);
         }
+    }
+
+    [Fact]
+    public async Task Client_ActsOnTheAppAndGivesTheLeaseBack()
+    {
+        using var service = new StubAgentService([], new AgentOptions { Port = AgentTestHarness.GetFreePort() });
+        service.Start();
+        using var client = new AgentClient("127.0.0.1", service.Port);
+        Assert.True(await client.TapAsync("any", Token));
+
+        // Another client, as the next run of a command-line tool is.
+        async Task<bool> OtherMayActAsync()
+        {
+            using var http = new HttpClient();
+            using var claim = new StringContent("""{"action":"claim","leaseId":"other","holderKind":"cli"}""", Encoding.UTF8, "application/json");
+            using var response = await http.PostAsync($"http://127.0.0.1:{service.Port}/api/v1/agent/lease", claim, Token);
+            return JsonNode.Parse(await response.Content.ReadAsStringAsync(Token))!["youHold"]!.GetValue<bool>();
+        }
+
+        Assert.False(await OtherMayActAsync());
+        DevFlowMutation.ReleaseAll();
+        Assert.True(await OtherMayActAsync());
     }
 
     [Fact]

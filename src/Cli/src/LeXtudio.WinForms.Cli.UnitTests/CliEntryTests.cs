@@ -6,6 +6,33 @@ namespace LeXtudio.WinForms.Cli.UnitTests
 {
     public class CliEntryTests
     {
+        [Theory]
+        [InlineData("devflow", "tap", "--port", "1", "--id", "x")]
+        [InlineData("devflow", "tap", "--id", "x", "--port", "1")]
+        [InlineData("devflow", "webview", "cdp", "--port", "1", "--method", "m", "--expression", "e", "--context", "c")]
+        [InlineData("devflow", "webview", "screenshot", "--port", "1", "--context", "c")]
+        public void DevFlowOptions_WorkInAnyOrder(params string[] args)
+        {
+            var (stdout, stderr) = (Console.Out, Console.Error);
+            using var output = new StringWriter();
+            try
+            {
+                Console.SetOut(output);
+                Console.SetError(output);
+                Program.Main(args);
+            }
+            finally
+            {
+                Console.SetOut(stdout);
+                Console.SetError(stderr);
+            }
+
+            // Nothing listens on port 1: failing to connect is as far as a command with accepted options gets.
+            Assert.DoesNotContain("Unknown option", output.ToString());
+            Assert.DoesNotContain("Missing", output.ToString());
+            Assert.Contains("ailed", output.ToString());
+        }
+
         [Fact]
         public void NoArguments_ShowsHelp()
         {

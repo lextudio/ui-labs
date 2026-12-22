@@ -225,21 +225,8 @@ namespace LeXtudio.LibreWpf.Cli
 
         private static int RunDevFlowTap(Queue<string> tokens, OutputOptions options)
         {
+            var elementId = TakeOption(tokens, "--id");
             ParseDevFlowOptions(tokens, out var host, out var port, out _);
-            string? elementId = null;
-
-            while (tokens.Count > 0)
-            {
-                var token = tokens.Dequeue();
-                if (token == "--id" && tokens.Count > 0)
-                {
-                    elementId = tokens.Dequeue();
-                    continue;
-                }
-
-                Console.Error.WriteLine($"Unknown option: {token}");
-                return 1;
-            }
 
             if (string.IsNullOrEmpty(elementId))
                 return WriteResult("devflow", "Missing --id <elementId> for devflow tap.", options);
@@ -297,17 +284,8 @@ namespace LeXtudio.LibreWpf.Cli
 
         private static int RunDevFlowWebViewScreenshot(Queue<string> tokens, OutputOptions options)
         {
+            var context = TakeOption(tokens, "--context");
             ParseDevFlowOptions(tokens, out var host, out var port, out var outputFile);
-            string? context = null;
-            while (tokens.Count > 0)
-            {
-                var token = tokens.Dequeue();
-                if (token == "--context" && tokens.Count > 0)
-                {
-                    context = tokens.Dequeue();
-                    continue;
-                }
-            }
 
             outputFile ??= "librewpf-devflow-webview-screenshot.png";
             try
@@ -327,17 +305,10 @@ namespace LeXtudio.LibreWpf.Cli
 
         private static int RunDevFlowWebViewCdp(Queue<string> tokens, OutputOptions options)
         {
+            var context = TakeOption(tokens, "--context");
+            var method = TakeOption(tokens, "--method");
+            var expression = TakeOption(tokens, "--expression");
             ParseDevFlowOptions(tokens, out var host, out var port, out _);
-            string? context = null;
-            string? method = null;
-            string? expression = null;
-            while (tokens.Count > 0)
-            {
-                var token = tokens.Dequeue();
-                if (token == "--context" && tokens.Count > 0) context = tokens.Dequeue();
-                else if (token == "--method" && tokens.Count > 0) method = tokens.Dequeue();
-                else if (token == "--expression" && tokens.Count > 0) expression = tokens.Dequeue();
-            }
 
             method ??= "Runtime.evaluate";
             try
@@ -853,6 +824,29 @@ namespace LeXtudio.LibreWpf.Cli
             {
                 return WriteResult("devflow", $"Failed to dismiss alert: {ex.Message}", options);
             }
+        }
+
+        /// <summary>
+        /// Removes a command's own option with its value from the tokens. Do this before <see cref="ParseDevFlowOptions"/>,
+        /// which consumes the rest and reports what it does not know.
+        /// </summary>
+        private static string? TakeOption(Queue<string> tokens, string name)
+        {
+            string? value = null;
+            for (var i = tokens.Count; i > 0; i--)
+            {
+                var token = tokens.Dequeue();
+                if (token == name && i > 1)
+                {
+                    value = tokens.Dequeue();
+                    i--;
+                    continue;
+                }
+
+                tokens.Enqueue(token);
+            }
+
+            return value;
         }
 
         private static void ParseDevFlowOptions(Queue<string> tokens, out string host, out int port, out string? outputFile)

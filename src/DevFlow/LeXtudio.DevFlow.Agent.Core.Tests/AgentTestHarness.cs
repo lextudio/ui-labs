@@ -12,11 +12,15 @@ namespace LeXtudio.DevFlow.Agent.Core.Tests;
 /// a UI framework. Every UI seam answers from an in-memory tree so the tests stay framework-neutral
 /// and runnable on every host, including macOS.
 /// </summary>
-internal sealed class StubAgentService(List<ElementInfo> tree, AgentOptions? options = null)
+internal sealed class StubAgentService(List<ElementInfo> tree, AgentOptions? options = null, int? brokerPort = null)
     : DevFlowAgentServiceBase(options)
 {
     private readonly List<ElementInfo> _tree = tree;
 
+    // Only tests that run a broker of their own register: a broker on the developer's machine stays out of it.
+    protected override int? BrokerPort => brokerPort;
+
+    protected override string AppDisplayName => "Stub";
     protected override string AgentId => "stub-agent";
     protected override string AgentName => "LeXtudio.DevFlow.Agent";
     protected override string FrameworkName => "stub";

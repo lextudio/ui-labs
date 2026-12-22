@@ -39,7 +39,7 @@ await Check("/api/v1/ui/tree", r => r.ValueKind == JsonValueKind.Array && r[0].G
 
 await Check("/api/v1/ui/query-selector?selector=Leaf", r => r.GetProperty("count").GetInt32() == 1 && r.GetProperty("elements")[0].GetProperty("id").GetString() == "leaf");
 await Check("/api/v1/ui/hit-test?x=1&y=1", r => r.TryGetProperty("elements", out _));
-await Check("/api/v1/network/requests", r => r.GetProperty("total").GetInt32() == 0);
+await Check("/api/v1/network/requests", r => r.ValueKind == JsonValueKind.Array && r.GetArrayLength() == 0);
 await Check("/api/v1/webview/contexts", r => r.GetProperty("contexts").GetArrayLength() == 0);
 await Check("/api/v1/invoke/actions", r => r.GetProperty("actions").ValueKind == JsonValueKind.Array);
 await Check("/api/v1/ui/assert", r => r.GetProperty("success").GetBoolean() && r.GetProperty("matchCount").GetInt32() == 1, """{"selector":"Leaf","exists":true}""");

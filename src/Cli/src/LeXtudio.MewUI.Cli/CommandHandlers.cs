@@ -8,6 +8,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 using System.Threading;
+using LeXtudio.DevFlow.Broker;
 using LeXtudio.DevFlow.Driver;
 using LeXtudio.DevFlow.Mcp;
 using Microsoft.Extensions.Logging;
@@ -228,21 +229,8 @@ namespace LeXtudio.MewUI.Cli
 
         private static int RunDevFlowTap(Queue<string> tokens, OutputOptions options)
         {
+            var elementId = TakeOption(tokens, "--id");
             ParseDevFlowOptions(tokens, out var host, out var port, out _);
-            string? elementId = null;
-
-            while (tokens.Count > 0)
-            {
-                var token = tokens.Dequeue();
-                if (token == "--id" && tokens.Count > 0)
-                {
-                    elementId = tokens.Dequeue();
-                    continue;
-                }
-
-                Console.Error.WriteLine($"Unknown option: {token}");
-                return 1;
-            }
 
             if (string.IsNullOrEmpty(elementId))
                 return WriteResult("devflow", "Missing --id <elementId> for devflow tap.", options);
@@ -431,7 +419,7 @@ namespace LeXtudio.MewUI.Cli
                 return 0;
             }
 
-            var port = BrokerClient.EnsureBrokerRunningAsync().GetAwaiter().GetResult();
+            var port = BrokerStarter.EnsureRunningAsync().GetAwaiter().GetResult();
             return port.HasValue
                 ? WriteResult("devflow", $"Broker running on port {port.Value}", options)
                 : WriteResult("devflow", "Failed to start broker. Run with --foreground for diagnostics.", options);
@@ -719,6 +707,29 @@ namespace LeXtudio.MewUI.Cli
             {
                 return WriteResult("devflow", $"Failed to dismiss alert: {ex.Message}", options);
             }
+        }
+
+        /// <summary>
+        /// Removes a command's own option with its value from the tokens. Do this before <see cref="ParseDevFlowOptions"/>,
+        /// which consumes the rest and reports what it does not know.
+        /// </summary>
+        private static string? TakeOption(Queue<string> tokens, string name)
+        {
+            string? value = null;
+            for (var i = tokens.Count; i > 0; i--)
+            {
+                var token = tokens.Dequeue();
+                if (token == name && i > 1)
+                {
+                    value = tokens.Dequeue();
+                    i--;
+                    continue;
+                }
+
+                tokens.Enqueue(token);
+            }
+
+            return value;
         }
 
         private static void ParseDevFlowOptions(Queue<string> tokens, out string host, out int port, out string? outputFile)

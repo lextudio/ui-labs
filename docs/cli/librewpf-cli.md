@@ -147,6 +147,10 @@ dotnet librewpf devflow broker list
 dotnet librewpf devflow broker stop
 ```
 
+A running app appears in `broker list` with the port its agent really uses, also when it had to move to another one. It
+registers within 15 seconds when the broker starts after the app. After `broker stop`, apps that were registered refuse
+taps and other actions until a broker runs again; restart the broker or the app.
+
 Connect an app on a physical iPhone or iPad (macOS, device connected over USB). The agent listens on the device itself,
 so the broker bridges a port of the Mac to it. Use that port, which `attach` and `broker list` show, as `--port`:
 

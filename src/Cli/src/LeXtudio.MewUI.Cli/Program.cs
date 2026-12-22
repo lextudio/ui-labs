@@ -20,7 +20,14 @@ namespace LeXtudio.MewUI.Cli
             }
 
             var command = tokens.Dequeue().ToLowerInvariant();
-            return RunCommand(command, tokens, options);
+            try
+            {
+                return RunCommand(command, tokens, options);
+            }
+            finally
+            {
+                LeXtudio.DevFlow.Driver.DevFlowMutation.ReleaseAll();
+            }
         }
 
         private static OutputOptions ParseGlobalOptions(Queue<string> tokens)

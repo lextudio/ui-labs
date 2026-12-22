@@ -35,6 +35,21 @@ public sealed class UpstreamInheritedCapabilityTests
     }
 
     [Fact]
+    public async Task NetworkRequests_AreTheArrayOfTheContract()
+    {
+        using var service = new StubAgentService([], new AgentOptions { Port = AgentTestHarness.GetFreePort() });
+        service.Start();
+
+        using var client = CreateClient(service.Port);
+        await AgentTestHarness.WaitForServerAsync(client, TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken);
+
+        var requests = await AgentTestHarness.GetJsonAsync(
+            client, "/api/v1/network/requests", TestContext.Current.CancellationToken);
+
+        Assert.Equal(JsonValueKind.Array, requests.ValueKind);
+    }
+
+    [Fact]
     public async Task ProfilerSession_YieldsSamplesWhenEnabled()
     {
         using var service = new StubAgentService([], new AgentOptions

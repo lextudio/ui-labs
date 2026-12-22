@@ -85,6 +85,31 @@ public static class DevFlowMutation
     /// <summary>Drops any cached lease for an agent, so the next mutation claims a fresh one.</summary>
     public static void Reset(HttpClient http, string requestUri) => Leases.TryRemove(Age(http, requestUri), out _);
 
+    /// <summary>
+    /// Gives back every lease this process holds. A command-line tool calls it before it exits: the next command is a new
+    /// process with a lease of its own, which would otherwise be refused until this one's has run out.
+    /// </summary>
+    public static void ReleaseAll()
+    {
+        foreach (var agent in Leases.Keys)
+        {
+            if (!Leases.TryRemove(agent, out var lease) || lease.ExpiresInMs == TimeSpan.MaxValue)
+                continue;
+
+            try
+            {
+                using var http = AgentHttpClient.Create(TimeSpan.FromSeconds(2));
+                var json = JsonSerializer.Serialize(new Dictionary<string, object?> { ["action"] = "release", ["leaseId"] = lease.LeaseId });
+                using var content = new StringContent(json, Encoding.UTF8, "application/json");
+                using var response = http.PostAsync(new Uri(new Uri(agent), LeaseEndpoint), content).ConfigureAwait(false).GetAwaiter().GetResult();
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+            {
+                // The app is gone or busy; its lease runs out by itself.
+            }
+        }
+    }
+
     private static async Task<LeaseState?> AcquireAsync(HttpClient http, string requestUri, CancellationToken cancellationToken)
     {
         var key = Age(http, requestUri);
@@ -166,10 +191,13 @@ public static class DevFlowMutation
     }
 
     /// <summary>
-    /// Resolves a possibly relative request URI against the client's base address.
+    /// Resolves a possibly relative request URI against the client's base address, which an absolute one does not need.
     /// </summary>
     private static Uri Resolve(HttpClient http, string requestUri)
-        => new Uri(http.BaseAddress ?? throw new InvalidOperationException("The DevFlow client needs a base address."), requestUri);
+        // Not UriKind.Absolute alone: on Unix a path such as "/api" is an absolute file URI.
+        => requestUri.StartsWith("http", StringComparison.OrdinalIgnoreCase) && Uri.TryCreate(requestUri, UriKind.Absolute, out var absolute)
+            ? absolute
+            : new Uri(http.BaseAddress ?? throw new InvalidOperationException("The DevFlow client needs a base address."), requestUri);
 
     /// <summary>Reduces a request URI to a stable per-agent key.</summary>
     private static string Age(HttpClient http, string requestUri)

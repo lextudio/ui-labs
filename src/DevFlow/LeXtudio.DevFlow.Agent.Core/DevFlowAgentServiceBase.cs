@@ -64,8 +64,9 @@ public abstract partial class DevFlowAgentServiceBase : DevFlowAgentService
         // Upstream registers the shared contract in its own constructor. Re-registering the same paths
         // here overwrites those entries, because AgentHttpServer.Map* assigns into a dictionary, so the
         // LeXtudio handlers keep their existing behavior while every route upstream adds beyond this set
-        // stays available. Routes upstream declares as protected or private (network, invoke, theme,
-        // webview) are replaced the same way rather than overridden.
+        // stays available. Routes upstream declares as protected or private (invoke, theme, webview) are
+        // replaced the same way rather than overridden. Do not replace a route that upstream answers itself
+        // and in the contract's shape, such as network/requests.
         RegisterRoutes();
     }
 
@@ -80,6 +81,7 @@ public abstract partial class DevFlowAgentServiceBase : DevFlowAgentService
         if (_started) return;
         StartServerOnly(_dispatcher);
         _started = true;
+        RegisterWithBroker();
     }
 
     protected abstract string AgentId { get; }
@@ -194,9 +196,6 @@ public abstract partial class DevFlowAgentServiceBase : DevFlowAgentService
         _server.MapPut("/api/v1/device/app/theme", HandleThemeSetAsync);
         _server.MapGet("/api/v1/invoke/actions", HandleListInvokeActionsAsync);
         _server.MapPost("/api/v1/invoke/actions/{name}", HandleInvokeActionAsync);
-        _server.MapGet("/api/v1/network/requests", HandleNetworkListAsync);
-        _server.MapGet("/api/v1/network/requests/{id}", HandleNetworkDetailAsync);
-        _server.MapDelete("/api/v1/network/requests", HandleNetworkClearAsync);
         _server.MapGet("/api/v1/ui/query-selector", HandleQuerySelectorAsync);
         _server.MapGet("/api/v1/ui/hit-test", HandleHitTestAsync);
         _server.MapPost("/api/v1/ui/assert", HandleAssertAsync);
@@ -346,40 +345,6 @@ public abstract partial class DevFlowAgentServiceBase : DevFlowAgentService
         public string? TextContains { get; set; }
     }
 
-    private Task<HttpResponse> HandleNetworkListAsync(HttpRequest request)
-    {
-        var count = 100;
-        if (request.QueryParams.TryGetValue("count", out var countValue) && int.TryParse(countValue, out var parsedCount))
-            count = parsedCount;
-
-        request.QueryParams.TryGetValue("host", out var host);
-        request.QueryParams.TryGetValue("method", out var method);
-        int? status = request.QueryParams.TryGetValue("status", out var statusValue) && int.TryParse(statusValue, out var parsedStatus)
-            ? parsedStatus
-            : null;
-
-        var entries = NetworkStore.GetRecent(count, host, method, status).Select(e => e.ToSummary());
-        return Task.FromResult(DevFlowJson.Json(new Dictionary<string, object?> { ["requests"] = entries.ToList(), ["total"] = NetworkStore.Count }));
-    }
-
-    private Task<HttpResponse> HandleNetworkDetailAsync(HttpRequest request)
-    {
-        if (!request.RouteParams.TryGetValue("id", out var rawId) || string.IsNullOrWhiteSpace(rawId))
-            return Task.FromResult(HttpResponse.Error("Missing required route parameter 'id'", 400));
-
-        var id = Uri.UnescapeDataString(rawId);
-        var entry = NetworkStore.GetById(id);
-        return Task.FromResult(entry != null
-            ? DevFlowJson.Json(entry)
-            : HttpResponse.Error($"Network request '{id}' not found", 404));
-    }
-
-    private Task<HttpResponse> HandleNetworkClearAsync(HttpRequest request)
-    {
-        NetworkStore.Clear();
-        return Task.FromResult(DevFlowJson.Json(new Dictionary<string, object?> { ["success"] = true }));
-    }
-
     private async Task<HttpResponse> HandleStatusAsync(HttpRequest request)
     {
         var application = await GetApplicationNameAsync().ConfigureAwait(false);
@@ -412,7 +377,7 @@ public abstract partial class DevFlowAgentServiceBase : DevFlowAgentService
             },
             ["app"] = new Dictionary<string, object?>
             {
-                ["name"] = application,
+                ["name"] = AppDisplayName,
                 ["packageId"] = AppPackageId,
                 ["version"] = AppVersionString,
                 ["build"] = AppBuildString,
@@ -1548,6 +1513,7 @@ public abstract partial class DevFlowAgentServiceBase : DevFlowAgentService
     /// </summary>
     protected override void DisposeBackendResources()
     {
+        StopBrokerRegistration();
         _ = _server.StopAsync();
     }
 }

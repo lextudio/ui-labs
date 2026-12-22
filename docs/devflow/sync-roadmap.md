@@ -18,16 +18,33 @@ CLI. The submodule points at `232da6e3`, with six commits of our own on top.
 | #1042 | `AgentClient`, the Inspector's alert calls and the LibreWpf CLI do not follow redirects (`AgentHttpClient`). The CLIs that cannot attach a device are unchanged. |
 | contract | `agent/status` also has the `agent`, `device` and `app` sections. The USB bridge reads the app's name and process from them. The flat keys stay. |
 
+**Broker registration:** our agents now register with the broker, as upstream's do, so `broker list` and the MCP server's
+lookup find them by name and real port. Upstream registers first and waits up to 5 seconds for the broker to choose the
+port; ours start their server first and register in the background. While an agent is registered the broker decides who may
+act on it. As upstream, it refuses actions once that broker is gone, until one runs again.
+
+**Fixed in all six CLIs:** options work in any order (`tap --port P --id X` failed), `broker start` waits long enough,
+`tap`, `network clear` and other actions reach the agent again (they failed with "needs a base address" or sent a body in
+chunks, which the agent does not read), and a command gives its lease back when it ends, so the next one is not refused.
+
+**Dropped, because upstream does the same:** our own `network/requests` handlers. They answered `{requests, total}` and took
+`count`; the contract is an array and `limit`. The other routes we replace stay: upstream only answers "not supported" there
+(tree, screenshot, actions, theme), or ours answers in the contract's shape with more (`invoke`: instance methods and the
+exception's details). The six commits of the fork have no counterpart upstream.
+
 **Does not apply:** #934 (our MCP server has no generic host), #1024, #1022 and #993 (Blazor CDP bridge), #918 (Android device
 list of the MAUI CLI), #998 (Driver files we do not link), and #916, #924, #935, #936, #952 and #1007 (MAUI only).
 
 **Open:**
 
+- Our build targets do not write the project and target framework into the app, so both are `unknown` in the broker's list
+  and a client cannot pick among several apps by project.
+- `webview/contexts` (`contexts` instead of `webviews`), `webview/cdp` (upstream: `webview/evaluate`) and `ui/hit-test` (no
+  `x`, `y`, `window`, `captureEpoch`, `registryGeneration`) still differ from the contract. Replacing the first two means
+  registering our WebView2 controls with upstream's CDP bridge, which needs Windows to test.
 - `ios attach` is tested against a socket in place of the USB connection, not with a real device.
-- Our agents do not register with the broker, so `broker list` and the MCP server's lookup find only bridged devices. An
-  agent that moved to another port says so only on its console.
 - Where the Mac's own name does not resolve, a new broker needs over 5 seconds, longer than upstream's client waits.
-  `BrokerStarter` waits longer for the LibreWpf CLI. The other CLIs report a failure although the broker comes up.
+  `BrokerStarter` waits longer for the CLIs and the MCP server.
 
 # Sync of 2026-11-24
 

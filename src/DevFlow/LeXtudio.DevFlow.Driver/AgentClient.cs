@@ -1,4 +1,5 @@
 using System.Net.Http.Json;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -46,7 +47,7 @@ public sealed class AgentClient : IDisposable
 
     public async Task<bool> TapAsync(string elementId, CancellationToken cancellationToken = default)
     {
-        var content = JsonContent.Create(new { id = elementId }, options: _jsonOptions);
+        var content = CreateContent(new { id = elementId });
         using var response = await DevFlowMutation
             .SendAsync(_http, HttpMethod.Post, _baseUrl + "/api/v1/ui/actions/tap", content, cancellationToken)
             .ConfigureAwait(false);
@@ -74,7 +75,7 @@ public sealed class AgentClient : IDisposable
 
     public async Task<JsonElement?> SendWebViewCdpCommandAsync(string method, JsonElement? @params = null, string? contextId = null, CancellationToken cancellationToken = default)
     {
-        var payload = JsonContent.Create(new { context = contextId, method, @params }, options: _jsonOptions);
+        var payload = CreateContent(new { context = contextId, method, @params });
         using var response = await DevFlowMutation
             .SendAsync(_http, HttpMethod.Post, _baseUrl + "/api/v1/webview/cdp", payload, cancellationToken)
             .ConfigureAwait(false);
@@ -93,7 +94,7 @@ public sealed class AgentClient : IDisposable
 
     public async Task<(bool Success, JsonElement Result)> CallExtensionAsync(string name, JsonElement[]? args = null, CancellationToken cancellationToken = default)
     {
-        var payload = JsonContent.Create(new { args }, options: _jsonOptions);
+        var payload = CreateContent(new { args });
         using var response = await DevFlowMutation
             .SendAsync(
                 _http,
@@ -107,6 +108,10 @@ public sealed class AgentClient : IDisposable
     }
 
     public void Dispose() => _http.Dispose();
+
+    // Not JsonContent, which is sent in chunks: the agent's server does not read a chunked body.
+    private StringContent CreateContent<T>(T body)
+        => new(JsonSerializer.Serialize(body, _jsonOptions), Encoding.UTF8, "application/json");
 
     private async Task<T?> GetAsync<T>(string path, CancellationToken cancellationToken)
     {
