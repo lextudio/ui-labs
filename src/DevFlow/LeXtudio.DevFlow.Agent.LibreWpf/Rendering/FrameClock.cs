@@ -95,6 +95,7 @@ internal sealed class FrameClock(
     // Pumping: a callback that runs a message loop of its own, such as ShowDialog. It rests while that loop has nothing to do.
     private readonly List<(FrameStage Stage, long Start, bool Pumping)> _open = new();
     private long[] _ticks = new long[RenderedFrame.StageCount];
+    private long[]? _committed;
     private long _last;
     private FrameStage? _lastClosed;
     private long _busySince;
@@ -119,7 +120,7 @@ internal sealed class FrameClock(
             Array.Clear(_ticks); // The previous pass found nothing to draw, so its work belongs to no frame.
         else if (!resting)
             _ticks[(int)_open[^1].Stage] += elapsed;
-        else if (elapsed > idleGapTicks)
+        else if (elapsed > idleGapTicks && _committed is null) // Waiting for the renderer's answer is not resting.
             Array.Clear(_ticks); // Work that the thread finished and then rested from did not delay the next frame.
 
         _open.Add((stage, time, false));
@@ -157,6 +158,35 @@ internal sealed class FrameClock(
         var ticks = _ticks;
         _ticks = new long[ticks.Length];
         framePresented(target, time, ticks);
+    }
+
+    /// <summary>
+    /// The UI thread handed its work to a renderer on another thread. What it does from now on belongs to the next frame,
+    /// and the frame counts when <see cref="Answer"/> says that it was presented.
+    /// </summary>
+    public void Commit(long time)
+    {
+        if (_open is [.., { Pumping: false } open])
+            _ticks[(int)open.Stage] += time - _last;
+        _last = time;
+        _lastClosed = null;
+        _committed = _ticks;
+        _ticks = new long[_committed.Length];
+    }
+
+    /// <summary>The renderer's answer to the last commit. Without a present the commit changed nothing, and its work belongs to no frame.</summary>
+    public void Answer(bool presented, long time, long target)
+    {
+        if (_committed is not { } ticks)
+            return; // Recording started after the commit.
+
+        // The wait ends here, so a rest is counted from now on. Work done meanwhile stays with the next frame.
+        if (_open is [.., { Pumping: false } open])
+            _ticks[(int)open.Stage] += time - _last;
+        _last = time;
+        _committed = null;
+        if (presented)
+            framePresented(target, time, ticks);
     }
 }
 

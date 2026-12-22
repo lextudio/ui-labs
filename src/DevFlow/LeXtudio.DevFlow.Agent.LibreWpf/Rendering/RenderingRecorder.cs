@@ -16,6 +16,9 @@ internal sealed class RenderingRecorder : IDisposable
     internal const string WpfSource = "OpenAvalon-WPF";
     internal const string CompositionSource = "OpenAvalon-WPF-Composition";
 
+    // MIL_PRESENTATION_NOPRESENT: the scene had not changed.
+    private const long NotPresented = 1;
+
     // General, Perf, Animation, Layout, Graphics and Dispatcher of WPF's own ETW manifest.
     private const EventKeywords WpfKeywords = (EventKeywords)0x3183;
     private const EventKeywords CompositionKeywords = (EventKeywords)0x1002;
@@ -71,6 +74,13 @@ internal sealed class RenderingRecorder : IDisposable
 
     /// <summary>False when WPF's own events are missing, so that layout, animation and other work are unknown rather than zero.</summary>
     public static bool HasWpfEvents => HasSource(WpfSource);
+
+    /// <summary>
+    /// False when the native MIL draws, as on Windows by default. It runs on a thread of its own and traces to ETW only, so a
+    /// frame then has the work of the UI thread, and the time to render and present it is unknown rather than zero.
+    /// </summary>
+    /// <remarks>The managed renderer creates its source with the first frame. Off Windows there is no other renderer.</remarks>
+    public static bool HasRendererStages => !OperatingSystem.IsWindows() || HasSource(CompositionSource);
 
     public bool IsRecordingDetails => _details;
 
@@ -306,6 +316,17 @@ internal sealed class RenderingRecorder : IDisposable
             case 11033: CurrentThread().Frame.End(FrameStage.Render, time); break;
             case 11034: CurrentThread().Frame.Begin(FrameStage.Present, time); break;
             case 11035: CurrentThread().Frame.End(FrameStage.Present, time, target); break;
+            // The native MIL has no events of its own here. WPF's Precompute and Compile are what the managed renderer calls
+            // FindChanges and Replay; then WPF commits the frame to MIL's thread, which answers when it has presented it.
+            case 11055: CurrentThread().Frame.Begin(FrameStage.FindChanges, time); break;
+            case 11056: CurrentThread().Frame.End(FrameStage.FindChanges, time); break;
+            case 11057: CurrentThread().Frame.Begin(FrameStage.Replay, time); break;
+            case 11058: CurrentThread().Frame.End(FrameStage.Replay, time); break;
+            case 11060: CurrentThread().Frame.Commit(time); break;
+            case 11061 when ReadSecondNumber(arguments) is { } result:
+                // One answer is for all windows of the UI thread. A negative number cannot be taken for a window.
+                CurrentThread().Frame.Answer(result != NotPresented, time, -CurrentThread().ThreadId);
+                break;
             case 11062 when ReadNumber(arguments) is { } delay: CurrentThread().Refresh.Schedule(delay); break;
             case 20002: CurrentThread().Refresh.Skip(target, time); break;
             // Another session, such as dotnet-trace, can raise the level while no details are wanted.
@@ -379,6 +400,19 @@ internal sealed class RenderingRecorder : IDisposable
             : null;
     }
 
+    /// <summary>The second and last number of a JSON array such as <c>[123456,3]</c>.</summary>
+    internal static long? ReadSecondNumber(string? arguments)
+    {
+        if (arguments is not ['[', .., ']'])
+            return null;
+
+        var numbers = arguments.AsSpan(1, arguments.Length - 2);
+        var comma = numbers.IndexOf(',');
+        return comma > 0 && long.TryParse(numbers[(comma + 1)..], NumberStyles.AllowLeadingWhite, CultureInfo.InvariantCulture, out var value)
+            ? value
+            : null;
+    }
+
     internal void AddLayoutStart(LayoutOrigin origin, long element)
     {
         lock (_gate)
@@ -447,6 +481,10 @@ internal sealed class RenderingRecorder : IDisposable
         // A source created while Enable runs is found by at least one of them. -1 is off.
         private volatile int _level = -1;
 
+        // The managed renderer presents its frames itself. WPF still commits to a MIL that draws nothing, and those events
+        // would cut the managed frames in two.
+        private volatile bool _managedRenderer;
+
         public void Enable(EventLevel level)
         {
             _level = (int)level;
@@ -468,6 +506,9 @@ internal sealed class RenderingRecorder : IDisposable
 
         private void EnableSource(EventSource source)
         {
+            if (source.Name == CompositionSource)
+                _managedRenderer = true;
+
             var level = _level;
             if (level < 0)
                 return;
@@ -480,10 +521,14 @@ internal sealed class RenderingRecorder : IDisposable
 
         protected override void OnEventWritten(EventWrittenEventArgs e)
         {
+            // Another listener can have enabled the source, and EventSource.Write then calls every listener.
+            if (_level < 0)
+                return;
+
             var time = Stopwatch.GetTimestamp();
             if (e.EventSource.Name == WpfSource)
             {
-                if (e.Payload is [int id, string arguments, ..])
+                if (e.Payload is [int id, string arguments, ..] && !(_managedRenderer && id is 11060 or 11061))
                     recorder.Record(id, 0, arguments, time);
             }
             else if (e.EventSource.Name == CompositionSource && e.EventId == 20001)

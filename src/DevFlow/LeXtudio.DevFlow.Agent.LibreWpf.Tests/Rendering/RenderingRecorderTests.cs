@@ -248,6 +248,104 @@ public sealed class RenderingRecorderTests : IDisposable
     }
 
     [Fact]
+    public void AFrameOfTheNativeRendererIsTheUiWorkBeforeItsCommit()
+    {
+        _recorder.Touch();
+        var ms = Stopwatch.Frequency / 1000;
+        var now = Stopwatch.GetTimestamp();
+        CommitToMil(now);
+        // Work for the next frame starts before the answer, which comes later than the idle gap that forgets finished work.
+        _recorder.Record(12001, 0, "[]", now + 10 * ms);
+        _recorder.Record(12002, 0, "[]", now + 13 * ms);
+        _recorder.Record(11061, 0, "[5550,3]", now + 30 * ms);
+        CommitToMil(now + 31 * ms);
+        _recorder.Record(11061, 0, "[5560,3]", now + 47 * ms);
+
+        var frames = _recorder.ReadFrames(null, 10).Frames;
+        Assert.Equal(2, frames.Count);
+        var first = frames[0].StageTicks;
+        Assert.Equal((1 * ms, 2 * ms, 4 * ms), (first[(int)FrameStage.OtherWork], first[(int)FrameStage.FindChanges], first[(int)FrameStage.Replay]));
+        Assert.Equal(0, first[(int)FrameStage.Render] + first[(int)FrameStage.Present] + first[(int)FrameStage.WaitForSurface]);
+        var second = frames[1].StageTicks;
+        Assert.Equal((4 * ms, 2 * ms, 4 * ms), (second[(int)FrameStage.OtherWork], second[(int)FrameStage.FindChanges], second[(int)FrameStage.Replay]));
+        Assert.Equal((now + 30 * ms, 17 * ms), (frames[0].PresentedAt, frames[1].IntervalTicks));
+        Assert.All(frames, frame => Assert.True(frame.Target < 0));
+    }
+
+    [Theory]
+    [InlineData(29, 30, 31, 32, 11)] // Work 18 ms after the last: the thread waited for the answer, it did not rest.
+    [InlineData(12, 34, 30, 35, 32)] // The answer comes inside a callback, which keeps all of its time.
+    [InlineData(11, 11, 12, 40, 7)] // A real rest after the answer.
+    public void WorkDuringTheWaitForTheAnswerStaysWithTheNextFrame(int begin, int end, int answer, int next, int expected)
+    {
+        _recorder.Touch();
+        var ms = Stopwatch.Frequency / 1000;
+        var now = Stopwatch.GetTimestamp();
+        CommitToMil(now);
+        List<(int At, int Id, string Arguments)> events =
+            [(8, 12001, "[]"), (11, 12002, "[]"), (begin, 12001, "[]"), (end, 12002, "[]"), (answer, 11061, "[5550,3]")];
+        foreach (var (at, id, arguments) in events.OrderBy(item => item.At))
+            _recorder.Record(id, 0, arguments, now + at * ms);
+        CommitToMil(now + next * ms);
+        _recorder.Record(11061, 0, "[5560,3]", now + (next + 8) * ms);
+
+        Assert.Equal(expected * ms, _recorder.ReadFrames(null, 10).Frames[1].WorkTicks);
+    }
+
+    [Fact]
+    public void ACommitThatTheNativeRendererDidNotPresentIsNoFrame()
+    {
+        _recorder.Touch();
+        var ms = Stopwatch.Frequency / 1000;
+        var now = Stopwatch.GetTimestamp();
+        _recorder.Record(11061, 0, "[5550,3]", now); // The commit was before the recording.
+        CommitToMil(now + ms);
+        _recorder.Record(11061, 0, "[5550,1]", now + 9 * ms);
+        CommitToMil(now + 10 * ms);
+        _recorder.Record(11061, 0, "[5560,3]", now + 18 * ms);
+
+        Assert.Equal(7 * ms, Assert.Single(_recorder.ReadFrames(null, 10).Frames).WorkTicks);
+    }
+
+    [Fact]
+    public void CommitsToTheNativeRendererAreIgnoredWhenTheManagedOneDraws()
+    {
+        using var wpf = new EventSource(RenderingRecorder.WpfSource, EventSourceSettings.EtwSelfDescribingEventFormat);
+        _recorder.Touch();
+        Write(wpf, 11060, "[1]");
+        Write(wpf, 11061, "[5550,3]");
+        Assert.Single(_recorder.ReadFrames(null, 10).Frames);
+        AssertRendererStages(!OperatingSystem.IsWindows());
+
+        using var composition = new EventSource(RenderingRecorder.CompositionSource, EventSourceSettings.EtwSelfDescribingEventFormat);
+        Write(wpf, 11060, "[2]");
+        Write(wpf, 11061, "[5560,3]");
+        Assert.Single(_recorder.ReadFrames(null, 10).Frames);
+        AssertRendererStages(true);
+
+        void AssertRendererStages(bool expected)
+        {
+            Assert.Equal(expected, RenderingRecorder.HasRendererStages);
+            Assert.Equal(expected, (bool)Body(_inspector.Frames(Request()))["hasRendererStages"]!);
+            var summary = Body(_inspector.Summary(Request()));
+            Assert.Equal(expected, (bool)summary["hasRendererStages"]!);
+            Assert.Equal(!expected, ((string)summary["verdict"]!).Contains("Only the UI thread's work is timed"));
+        }
+    }
+
+    [Theory]
+    [InlineData("[123456,3]", 3)]
+    [InlineData("[123456, 1]", 1)]
+    [InlineData("[-1,0]", 0)]
+    [InlineData("[123456]", null)]
+    [InlineData("[1,2,3]", null)]
+    [InlineData("[]", null)]
+    [InlineData("", null)]
+    [InlineData(null, null)]
+    public void ReadsThePresentationResultFromTheArguments(string? arguments, int? expected) =>
+        Assert.Equal(expected, (int?)RenderingRecorder.ReadSecondNumber(arguments));
+
+    [Fact]
     public void ReadsRealEventsAndRaisesAndLowersTheirLevel()
     {
         // The WPF of the test host is older than its trace source, so this stands in for it.
@@ -326,6 +424,19 @@ public sealed class RenderingRecorderTests : IDisposable
             _recorder.Record(11035, 1, null, now + refresh * period + work);
             _recorder.RecordRefresh(1, 7, period, refresh, now + refresh * period + work);
         }
+    }
+
+    /// <summary>A callback with 1 ms of its own work, 2 ms of Precompute and 4 ms of Compile, which commits at its end.</summary>
+    private void CommitToMil(long start)
+    {
+        var ms = Stopwatch.Frequency / 1000;
+        _recorder.Record(12001, 0, "[]", start);
+        _recorder.Record(11055, 0, "[1]", start + ms);
+        _recorder.Record(11056, 0, "[]", start + 3 * ms);
+        _recorder.Record(11057, 0, "[1]", start + 3 * ms);
+        _recorder.Record(11058, 0, "[]", start + 7 * ms);
+        _recorder.Record(11060, 0, "[1]", start + 7 * ms);
+        _recorder.Record(12002, 0, "[]", start + 7 * ms);
     }
 
     private void Present(int count)

@@ -52,6 +52,8 @@ On an OpenAvalon version that publishes WPF's trace events, the agent offers the
 
 The budget is one refresh of the window's display, and `missedRefreshes` counts the refreshes that got no frame although an animation wanted one. `missedWithinBudget` is the part whose work would have fitted: the frames were late, not slow, so look at the frame pacing or the load of the system. Both need an OpenAvalon version that reports the display's refreshes, which so far happens only on macOS. Elsewhere `displayHz` and the two counts are `null`, and the budget is 16.7 ms.
 
+On Windows the native renderer (MIL) draws on a thread of its own, and only the UI thread's part of a frame is timed: `hasRendererStages` is `false`, `render` and `present` stay 0, and all windows of one UI thread count as one window with a negative number. `capture` needs the managed renderer. With an OpenAvalon version that has the switch, start the application with `OPENAVALON_WINDOWS_MANAGED_RENDERER=1` to draw with the managed renderer and get every stage.
+
 An idle window presents no frames, because WPF draws only when something changes. With `EnableProfiler`, the profiler's `fps` is the number of frames really presented instead of an estimate.
 
 ## Related Packages

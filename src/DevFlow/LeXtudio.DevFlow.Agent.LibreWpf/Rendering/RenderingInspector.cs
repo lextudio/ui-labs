@@ -351,6 +351,8 @@ internal sealed class RenderingInspector
             ["recordingDetails"] = _recorder.IsRecordingDetails,
             // Without WPF's own events the times of layout, animation and other work are unknown, not zero.
             ["hasWpfStages"] = RenderingRecorder.HasWpfEvents,
+            // The same for rendering and presenting, when the native MIL does them on its own thread.
+            ["hasRendererStages"] = RenderingRecorder.HasRendererStages,
         };
     }
 
@@ -367,7 +369,11 @@ internal sealed class RenderingInspector
             "idle" => "Idle: nothing changes, so nothing is drawn. This is normal for WPF.",
             _ => verdict.Text,
         };
-        return (bool)state["hasWpfStages"]! ? text : text + " Layout, animation and other UI work are not available on this platform.";
+        if (!(bool)state["hasWpfStages"]!)
+            text += " Layout, animation and other UI work are not available on this platform.";
+        if (!(bool)state["hasRendererStages"]!)
+            text += " Only the UI thread's work is timed: the native renderer of Windows draws on its own thread and does not report its time.";
+        return text;
     }
 
     private static ElementCost Sum(IEnumerable<ElementCost> costs)
