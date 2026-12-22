@@ -12,11 +12,6 @@
   <ItemGroup>
     <ProjectReference Include="..\LeXtudio.DevFlow.Agent.LibreWpf\LeXtudio.DevFlow.Agent.LibreWpf.csproj" />
   </ItemGroup>
-  <ItemGroup>
-    <!-- WebView2 has no macOS/Linux runtime. The package is referenced so the Windows-only code in
-         MainWindow compiles, but the control is only created when OperatingSystem.IsWindows(). -->
-    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.3405.78" />
-  </ItemGroup>
 
   <!-- OpenAvalon.Sdk is used with central package management off, so the repository-wide versionless
        GitVersion.MsBuild reference from Directory.Build.props has to be given a version here. -->

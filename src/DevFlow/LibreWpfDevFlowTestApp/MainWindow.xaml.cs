@@ -22,11 +22,9 @@ public partial class MainWindow : Window
     /// Creates the WebView2 surface on Windows only.
     /// </summary>
     /// <remarks>
-    /// Microsoft.Web.WebView2 ships a Windows-only runtime, and LibreWPF runs this same project on macOS
-    /// and Linux. Declaring the control in XAML would make the non-Windows builds depend on an
-    /// unavailable runtime, so the host element stays a plain <c>Border</c> and the WebView2 control is
-    /// attached at runtime when the operating system can support it. Elsewhere the host stays empty and
-    /// DevFlow reports no WebView contexts.
+    /// The WebView2 API is part of OpenAvalon, so the project needs no package for it. The DevFlow requests for
+    /// web views are tested on Windows only: elsewhere the host stays an empty <c>Border</c> and DevFlow reports
+    /// no WebView contexts.
     /// </remarks>
     private async Task TryInitializeWebViewAsync()
     {
