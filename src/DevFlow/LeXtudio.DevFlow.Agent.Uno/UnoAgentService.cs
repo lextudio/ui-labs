@@ -259,8 +259,8 @@ public sealed class UnoAgentService : DevFlowAgentServiceBase
                 if (metrics is null)
                     return new { ok = false, reason = "could not resolve window metrics" };
                 var m = metrics.Value;
-                x = m.OriginX + request.X!.Value * m.Scale;
-                y = m.OriginY + request.Y!.Value * m.Scale;
+                x = m.OriginX + request.X!.Value;
+                y = m.OriginY + request.Y!.Value;
             }
 
             DragLog($"click: injecting at ({x:F1},{y:F1}) count={request.ClickCount}");
@@ -437,11 +437,10 @@ public sealed class UnoAgentService : DevFlowAgentServiceBase
             var contentOrigin = MacOSWindowOrigin.TryGetContentOrigin();
             if (contentOrigin is { } co)
             {
-                // Uno bounds and NSWindow content origin are logical points. The bundled
-                // CliclickSharp executable consumes backing-pixel coordinates, so both the
-                // origin and the element offset must be scaled on Retina displays.
+                // Already in points, as are Uno bounds and the coordinates CliclickSharp takes (it posts
+                // CGEvents). Do not scale: on a Retina display that puts every event off its target.
                 DragLog($"metrics: native contentOrigin=({co.X},{co.Y}) rasterizationScale={scale}");
-                return (co.X * scale, co.Y * scale, scale);
+                return (co.X, co.Y, scale);
             }
             DragLog("metrics: native contentOrigin unavailable, falling back to AppWindow.Position");
         }

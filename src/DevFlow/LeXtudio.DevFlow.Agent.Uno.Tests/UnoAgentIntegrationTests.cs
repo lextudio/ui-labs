@@ -164,13 +164,13 @@ public class UnoAgentIntegrationTests
         try
         {
             using var client = new HttpClient { BaseAddress = new Uri($"http://localhost:{port}") };
-            var status = await PollAgentStatusAsync(client, TimeSpan.FromSeconds(20));
+            var status = await PollAgentStatusAsync(client, TimeSpan.FromSeconds(60));
 
             // Content origin (Quartz global points) the injected drag maps window-local points against.
-            // A fresh window may not be placed by the window manager immediately, so poll a few
-            // seconds for a non-degenerate origin before giving up.
+            // A fresh window is not placed immediately, and on a busy machine it takes well over
+            // 5 seconds, so wait long enough that a slow start is not taken for a missing display.
             double ox = 0, oy = 0;
-            var originDeadline = DateTime.UtcNow.AddSeconds(5);
+            var originDeadline = DateTime.UtcNow.AddSeconds(30);
             while (DateTime.UtcNow < originDeadline)
             {
                 var s = await PollAgentStatusAsync(client, TimeSpan.FromSeconds(5));
@@ -227,6 +227,22 @@ public class UnoAgentIntegrationTests
             Assert.True(log.Contains("down@"), $"expected PointerPressed; {diag}");
             Assert.True(log.Contains("move@"), $"expected PointerMoved; {diag}");
             Assert.True(log.Contains("up@"), $"expected PointerReleased (historically dropped); {diag}");
+
+            // The agent converts window-relative points itself; they must land on the same surface.
+            await InvokeActionAsync(client, "uno.drag-log-reset");
+            var body = JsonSerializer.Serialize(new { x = sx + 0.5 * sw, y = sy + 0.5 * sh, global = false });
+            using var click = await PostAsync(client, "/api/v1/ui/actions/click", new StringContent(body, Encoding.UTF8, "application/json"));
+            click.EnsureSuccessStatusCode();
+
+            log = "";
+            deadline = DateTime.UtcNow.AddSeconds(5);
+            while (DateTime.UtcNow < deadline && !log.Contains("down@"))
+            {
+                await Task.Delay(250, TestContext.Current.CancellationToken);
+                log = await InvokeActionAsync(client, "uno.drag-log");
+            }
+
+            Assert.True(log.Contains("down@"), $"expected the window-relative click on the surface; {diag}");
         }
         finally
         {

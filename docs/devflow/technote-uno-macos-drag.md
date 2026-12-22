@@ -57,6 +57,9 @@ element-local point comes from `TransformToVisual(null)`.
   height shifts the computed origin by the height difference and the drag lands off
   the window.
 
+- Everything is in **points**: the NSWindow origin, Uno bounds and the coordinates CliclickSharp takes. Do not multiply
+  by the rasterization scale. On a Retina display that doubled the origin, and events landed below the screen.
+
 ### 3. Focus the window before the real drag
 
 A background window's *first* click is consumed by macOS to activate the window and
@@ -98,6 +101,6 @@ The regression test is `UnoAgentIntegrationTests.Drag_OverProbeSurface_DeliversP
 (`src/DevFlow/LeXtudio.DevFlow.Agent.Uno.Tests`). It focuses the window, drags across
 the probe surface, and asserts the log contains `down@`, `move@`, and `up@`. It is
 macOS-only and **self-skips** when the window's content origin reads `(0,0)` — i.e. the
-window was never placed on a real screen (a headless/background runner). It polls a few
-seconds first, since a freshly-launched window is not placed instantly; run it in a
+window was never placed on a real screen (a headless/background runner). It waits up
+to 30 seconds first, since a freshly-launched window is not placed instantly; run it in a
 session with a display to exercise the real gesture rather than skip.

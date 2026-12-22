@@ -97,8 +97,7 @@ jobs:
         run: dotnet test src/DevFlow/LeXtudio.DevFlow.Agent.WinForms.Tests/LeXtudio.DevFlow.Agent.WinForms.Tests.csproj --configuration Release --no-restore
 
       # Windows has native WinForms, so the LibreWinForms port needs no GLFW or Vulkan here; the Linux
-      # runner is the one that has to install them, and the macOS runner covers the port on a non-Windows
-      # platform.
+      # runner is the one that has to install them, and covers the port on a non-Windows platform.
       - name: Run LibreWinForms agent tests
         run: dotnet test src/DevFlow/LeXtudio.DevFlow.Agent.LibreWinForms.Tests/LeXtudio.DevFlow.Agent.LibreWinForms.Tests.csproj --configuration Release --no-restore
 
@@ -123,7 +122,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     strategy:
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        # No macOS: GitHub's arm64 runners are too scarce to start in time. Run these tests on a Mac by hand.
+        os: [ubuntu-latest]
 
     steps:
       - name: Checkout repository
