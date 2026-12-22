@@ -332,8 +332,9 @@ public class LibreWinFormsAgentIntegrationTests
         try
         {
             using var client = host.CreateClient();
+            // The first window has taken over 40 seconds to appear on a Windows machine.
             await LibreWinFormsHost.WaitForElementAsync(
-                client, elementId, TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+                client, elementId, TimeSpan.FromSeconds(120), TestContext.Current.CancellationToken);
             return host;
         }
         catch
