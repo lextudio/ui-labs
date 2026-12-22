@@ -15,20 +15,21 @@ namespace LeXtudio.DevFlow.Agent.Core;
 /// </summary>
 internal static class MacOSKeyInput
 {
-    private const string ApplicationServices =
-        "/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices";
+    // Not ApplicationServices, which has it too: an iOS app does not link with the name of a framework iOS lacks.
+    private const string CoreGraphics =
+        "/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics";
 
-    [DllImport(ApplicationServices)]
+    [DllImport(CoreGraphics)]
     private static extern IntPtr CGEventCreateKeyboardEvent(
         IntPtr source, ushort virtualKey, [MarshalAs(UnmanagedType.I1)] bool keyDown);
 
-    [DllImport(ApplicationServices)]
+    [DllImport(CoreGraphics)]
     private static extern void CGEventPostToPid(int pid, IntPtr eventRef);
 
-    [DllImport(ApplicationServices)]
+    [DllImport(CoreGraphics)]
     private static extern void CGEventPost(uint tap, IntPtr eventRef);
 
-    [DllImport(ApplicationServices)]
+    [DllImport(CoreGraphics)]
     private static extern void CFRelease(IntPtr cf);
 
     internal static bool IsAvailable => OperatingSystem.IsMacOS();

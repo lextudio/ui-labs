@@ -524,7 +524,11 @@ public abstract partial class DevFlowAgentServiceBase : DevFlowAgentService
             return HttpResponse.NotFound($"Element '{id}' not found");
 
         if (!TryFormatProperty(element, propertyName, out var value))
-            return HttpResponse.NotFound($"Property '{propertyName}' not found on element '{id}'");
+        {
+            if (await ReadLivePropertyAsync(id, propertyName).ConfigureAwait(false) is not { } live)
+                return HttpResponse.NotFound($"Property '{propertyName}' not found on element '{id}'");
+            value = live.Value;
+        }
 
         return DevFlowJson.Json(new Dictionary<string, object?>
         {
@@ -535,7 +539,18 @@ public abstract partial class DevFlowAgentServiceBase : DevFlowAgentService
     }
 
     /// <summary>
-    /// Serves <c>GET /api/v1/ui/elements/{id}/properties</c> with the names this agent can answer for.
+    /// Reads a property that is not in the tree snapshot, such as ActualWidth, from the live element. Null when the element
+    /// has no such property or the framework's agent does not read them.
+    /// </summary>
+    protected virtual Task<LiveProperty?> ReadLivePropertyAsync(string elementId, string propertyName)
+        => Task.FromResult<LiveProperty?>(null);
+
+    /// <summary>The value of a live element's property as text; <see langword="null"/> is a value too.</summary>
+    protected sealed record LiveProperty(string? Value);
+
+    /// <summary>
+    /// Serves <c>GET /api/v1/ui/elements/{id}/properties</c> with the names in the tree snapshot. An agent may answer
+    /// <see cref="HandleProperty"/> for more (<see cref="ReadLivePropertyAsync"/>).
     /// </summary>
     protected override async Task<HttpResponse> HandlePropertyDescriptors(HttpRequest request)
     {
@@ -554,7 +569,7 @@ public abstract partial class DevFlowAgentServiceBase : DevFlowAgentService
     }
 
     /// <summary>
-    /// The property names <see cref="HandleProperty"/> can resolve for an element, framework extras included.
+    /// The property names in an element's snapshot, framework extras included.
     /// </summary>
     private static IReadOnlyList<string> ReadableProperties(ElementInfo element)
     {

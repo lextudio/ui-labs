@@ -202,6 +202,27 @@ public sealed class UpstreamInheritedCapabilityTests
     }
 
     [Fact]
+    public async Task ElementProperty_NotInTheTree_IsReadFromTheLiveElement()
+    {
+        using var service = new StubAgentService([new ElementInfo { Id = "known" }], new AgentOptions { Port = AgentTestHarness.GetFreePort() });
+        service.Start();
+
+        using var client = CreateClient(service.Port);
+        await AgentTestHarness.WaitForServerAsync(client, TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken);
+
+        foreach (var (name, expected) in new (string, string?)[] { ("ActualWidth", "42"), ("ToolTip", null) })
+        {
+            using var response = await client.GetAsync($"/api/v1/ui/elements/known/properties/{name}", TestContext.Current.CancellationToken);
+            Assert.Equal(System.Net.HttpStatusCode.OK, response.StatusCode);
+            using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+            Assert.Equal(expected, document.RootElement.GetProperty("value").GetString());
+        }
+
+        using var missing = await client.GetAsync("/api/v1/ui/elements/known/properties/NoSuchProperty", TestContext.Current.CancellationToken);
+        Assert.Equal(System.Net.HttpStatusCode.NotFound, missing.StatusCode);
+    }
+
+    [Fact]
     public async Task UnsupportedCapability_BlamesThisBackendRatherThanTheHostPlatform()
     {
         using var service = new StubAgentService([], new AgentOptions { Port = AgentTestHarness.GetFreePort() });

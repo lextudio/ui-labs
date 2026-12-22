@@ -62,6 +62,39 @@ it from another folder:
 (cd /tmp && ~/.dotnetup/dotnetup dotnet <repository>/src/DevFlow/<tests>/bin/Release/net10.0/<tests>.dll)
 ```
 
+## Debug an OpenAvalon app on a phone
+
+The LibreWpf agent runs unchanged on Android and iOS, so look into the running app instead of adding log lines and
+rebuilding. `tests/WindowLife` in `lextudio/openavalon` takes the agent from a build of this repository:
+
+```bash
+dotnet build src/DevFlow/LeXtudio.DevFlow.Agent.LibreWpf -c Release
+dotnet build <openavalon>/tests/WindowLife -f net10.0-android -p:DevFlowAgent=$PWD/src/DevFlow/LeXtudio.DevFlow.Agent.LibreWpf/bin/Release/net10.0
+adb forward tcp:9355 tcp:9355        # Android only: the iOS simulator shares the Mac's localhost
+```
+
+Any other app calls `this.AddWpfDevFlowAgent(new AgentOptions { Port = 9355 })` in `OnStartup`. Then, with
+`A=http://127.0.0.1:9355/api/v1`:
+
+```bash
+curl $A/ui/tree                                           # ids are the elements' Names, or generated
+curl $A/ui/elements/MainBox/properties/ActualWidth        # any public property of the live element
+curl -o shot.png $A/ui/screenshot                         # or ?id=<id>, also of a popup
+curl $A/agent/lease -d '{"action":"claim","leaseId":"me","holderKind":"agent","label":"me","force":true}'
+curl $A/ui/actions/tap -H 'X-DevFlow-Lease: me' -d '{"elementId":"OpenDialog"}'
+curl $A/ui/actions/click -H 'X-DevFlow-Lease: me' -d '{"x":233,"y":391}'    # pixels of the surface, as in the screenshot
+```
+
+- Actions need the lease, which runs out after 10 seconds without one. `fill`, `key`, `back`, `press`, `drag-move` and
+  `release` work as well. A tap that opens a modal dialog answers at once.
+- The screenshot is drawn by the app: system bars, the keyboard, system dialogs and native web views are missing. In a
+  Debug build a whole screen takes 3 to 5 seconds, in which the app stands still; an element takes half a second. For
+  what the screen shows use `adb exec-out screencap -p` or `xcrun simctl io booted screenshot`.
+- Input goes to WPF directly, past the host's touch code. Test touch itself with `adb shell input` or by hand.
+- The iOS linker looks for every system framework named in a `DllImport`, also in code that never runs there. Do not name
+  a framework iOS lacks, such as `ApplicationServices`.
+- In a browser the agent does not run yet: `docs/devflow/technote-browser.md`.
+
 ## Packages
 
 A push to `master` that touches `src/DevFlow/**`, the submodule pointer or the workflow makes

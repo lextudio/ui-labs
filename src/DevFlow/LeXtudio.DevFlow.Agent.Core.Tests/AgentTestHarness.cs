@@ -48,6 +48,14 @@ internal sealed class StubAgentService(List<ElementInfo> tree, AgentOptions? opt
     protected override Task<byte[]?> CaptureScreenshotAsync(string? elementId = null, string? selector = null)
         => Task.FromResult<byte[]?>(null);
 
+    protected override Task<LiveProperty?> ReadLivePropertyAsync(string elementId, string propertyName)
+        => Task.FromResult(propertyName switch
+        {
+            "ActualWidth" => new LiveProperty("42"),
+            "ToolTip" => new LiveProperty(null),
+            _ => null
+        });
+
     protected override Task<bool> TryTapAsync(string elementId) => Task.FromResult(true);
 
     protected override Task<bool> TryScrollAsync(string elementId, double deltaX, double deltaY)

@@ -55,7 +55,7 @@ public class WpfVisualTreeWalker : IVisualTreeWalker
     /// tree, such as a combo box's drop-down, stays under its Popup element; its root is listed all the same, because the
     /// names of template parts (PART_Popup) repeat and so do not identify the open one.
     /// </summary>
-    private static List<DependencyObject> OpenPopupRoots()
+    internal static List<DependencyObject> OpenPopupRoots()
     {
         var popupRoots = new List<DependencyObject>();
         foreach (var source in PresentationSource.CurrentSources.OfType<PresentationSource>())

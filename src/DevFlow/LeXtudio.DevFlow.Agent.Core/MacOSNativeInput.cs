@@ -6,7 +6,8 @@ namespace LeXtudio.DevFlow.Agent.Core;
 [SupportedOSPlatform("macos")]
 public static class MacOSNativeInput
 {
-    private const string ApplicationServices = "/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices";
+    // Not ApplicationServices, which has it too: an iOS app does not link with the name of a framework iOS lacks.
+    private const string CoreGraphics = "/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics";
     private const uint CGHIDEventTap = 0;
     private const ulong CGEventFlagMaskCommand = 0x00100000;
     private const ulong CGEventFlagMaskShift = 0x00020000;
@@ -251,30 +252,30 @@ public static class MacOSNativeInput
         finally { CFRelease(evt); }
     }
 
-    [DllImport(ApplicationServices)]
+    [DllImport(CoreGraphics)]
     private static extern IntPtr CGEventSourceCreate(int stateID);
 
-    [DllImport(ApplicationServices)]
+    [DllImport(CoreGraphics)]
     private static extern void CGEventSetIntegerValueField(IntPtr @event, int field, long value);
 
     [StructLayout(LayoutKind.Sequential)]
     private struct CGPoint { public double X; public double Y; }
 
-    [DllImport(ApplicationServices)]
+    [DllImport(CoreGraphics)]
     private static extern IntPtr CGEventCreateMouseEvent(IntPtr source, uint mouseType, CGPoint mouseCursorPosition, uint mouseButton);
 
-    [DllImport(ApplicationServices)]
+    [DllImport(CoreGraphics)]
     private static extern IntPtr CGEventCreateKeyboardEvent(IntPtr source, ushort virtualKey, [MarshalAs(UnmanagedType.I1)] bool keyDown);
 
-    [DllImport(ApplicationServices)]
+    [DllImport(CoreGraphics)]
     private static extern void CGEventKeyboardSetUnicodeString(IntPtr @event, UIntPtr stringLength, [In] ushort[] unicodeString);
 
-    [DllImport(ApplicationServices)]
+    [DllImport(CoreGraphics)]
     private static extern void CGEventPost(uint tap, IntPtr @event);
 
-    [DllImport(ApplicationServices)]
+    [DllImport(CoreGraphics)]
     private static extern void CGEventSetFlags(IntPtr @event, ulong flags);
 
-    [DllImport(ApplicationServices)]
+    [DllImport(CoreGraphics)]
     private static extern void CFRelease(IntPtr cf);
 }

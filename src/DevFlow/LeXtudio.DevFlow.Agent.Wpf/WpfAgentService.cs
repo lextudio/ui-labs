@@ -287,13 +287,16 @@ public sealed class WpfAgentService : DevFlowAgentServiceBase
         var semanticDispatcher = Application.Current?.Dispatcher;
         if (semanticDispatcher is not null)
         {
-            var toggleResult = await semanticDispatcher.InvokeAsync<object?>(() =>
+            var toggleResult = await InvokeUntilNestedLoopAsync<object?>(semanticDispatcher, startedLoop =>
             {
                 var target = ResolveElementObject(elementId);
-                return target is (ToggleButton or ButtonBase) && TryInvokeOnElement(target)
-                    ? CreateSuccessResult(SimulationModes.Semantic, elementId)
-                    : null;
-            }).Task.ConfigureAwait(false);
+                if (target is not (ToggleButton or ButtonBase))
+                    return null;
+
+                var success = CreateSuccessResult(SimulationModes.Semantic, elementId);
+                startedLoop(success);
+                return TryInvokeOnElement(target) ? success : null;
+            }).ConfigureAwait(false);
             if (toggleResult is not null)
                 return toggleResult;
         }
@@ -307,7 +310,8 @@ public sealed class WpfAgentService : DevFlowAgentServiceBase
         // the click produces. This is inside LIBREWPF because only that build runs on macOS: the
         // plain WPF package targets Windows, where the branch is dead code, and the portable
         // in-process pointer helpers live in the LIBREWPF-only region below.
-        if (OperatingSystem.IsMacOS() && (CliclickInput.IsAvailable || PreferInProcessPointer))
+        // A phone or a browser has only the in-process pointer.
+        if (PreferInProcessPointer || (OperatingSystem.IsMacOS() && CliclickInput.IsAvailable))
         {
             var point = await DispatchToApplicationAsync<WindowsScreenPoint?>(() =>
                 ResolveElementObject(elementId) is FrameworkElement fe ? TryGetScreenPoint(fe) : null).ConfigureAwait(false);
@@ -335,6 +339,54 @@ public sealed class WpfAgentService : DevFlowAgentServiceBase
                 () => target is FrameworkElement fe && WindowsNativeActions.TryTap(fe, TryGetScreenPoint, fe => CanWindowReceiveNativeInput(Window.GetWindow(fe))) ? CreateSuccessResult(SimulationModes.Native, elementId) : null,
                 () => TryInvokeOnElement(target) ? CreateSuccessResult(SimulationModes.Semantic, elementId) : null);
         }).Task.ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Runs the callback on the UI thread and answers with its result, or earlier: a click whose handler shows a modal dialog
+    /// returns only when the dialog closes, which may take another request. The callback hands over the answer for that case
+    /// just before it clicks, and a message loop the click starts then delivers it.
+    /// </summary>
+    private Task<T> InvokeUntilNestedLoopAsync<T>(System.Windows.Threading.Dispatcher dispatcher, Func<Action<T>, T> callback)
+    {
+        var answer = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var operation = dispatcher.InvokeAsync(() =>
+        {
+            try
+            {
+                answer.TrySetResult(callback(early => dispatcher.BeginInvoke(() => answer.TrySetResult(early))));
+            }
+            catch (Exception e)
+            {
+                answer.TrySetException(e);
+            }
+        });
+        operation.Aborted += (_, _) => answer.TrySetCanceled();
+        if (operation.Status == System.Windows.Threading.DispatcherOperationStatus.Aborted)
+            answer.TrySetCanceled(); // the dispatcher has shut down
+        TryWakeProGpuHost(_cachedMainWindow);
+        return answer.Task;
+    }
+
+    protected override Task<LiveProperty?> ReadLivePropertyAsync(string elementId, string propertyName)
+    {
+        return Application.Current?.Dispatcher.InvokeAsync(() =>
+        {
+            var target = ResolveElementObject(elementId);
+            var property = target?.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance)
+                .FirstOrDefault(p => p.CanRead && p.GetIndexParameters().Length == 0
+                    && string.Equals(p.Name, propertyName, StringComparison.OrdinalIgnoreCase));
+            if (property == null)
+                return null;
+
+            try
+            {
+                return new LiveProperty(Convert.ToString(property.GetValue(target), System.Globalization.CultureInfo.InvariantCulture));
+            }
+            catch (TargetInvocationException e)
+            {
+                return new LiveProperty($"<{e.InnerException?.GetType().Name}: {e.InnerException?.Message}>");
+            }
+        }).Task ?? Task.FromResult<LiveProperty?>(null);
     }
 
     protected override Task<bool> TryScrollAsync(string elementId, double deltaX, double deltaY)
@@ -553,7 +605,7 @@ public sealed class WpfAgentService : DevFlowAgentServiceBase
             }
         }
 
-        if (OperatingSystem.IsMacOS() && (!request.Global || PreferInProcessPointer))
+        if (PreferInProcessPointer || (OperatingSystem.IsMacOS() && !request.Global))
         {
             var portableSuccess = await TryPortableWpfMouseDragAsync(resolved.FromX, resolved.FromY, resolved.ToX, resolved.ToY, resolved.Steps).ConfigureAwait(false);
             if (portableSuccess)
@@ -881,10 +933,14 @@ public sealed class WpfAgentService : DevFlowAgentServiceBase
     /// CliclickSharp/cliclick. Those post OS-level CGEvents, which macOS silently discards unless the
     /// process is trusted for Accessibility - the helper still exits successfully, so a test sees
     /// "ok" while nothing happened. In-process input needs no trust and does not move the real cursor.
+    /// A phone or a browser lets no application post input to the system, so there it is the only way.
     /// </summary>
-    internal static bool PreferInProcessPointer =>
-        OperatingSystem.IsMacOS()
+    internal static bool PreferInProcessPointer => IsSingleSurface
+        || OperatingSystem.IsMacOS()
         && string.Equals(Environment.GetEnvironmentVariable("DEVFLOW_POINTER_MODE"), "in-process", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Whether the application draws all its windows, one over the other, on one surface: phones and browsers.</summary>
+    private static bool IsSingleSurface => OperatingSystem.IsAndroid() || OperatingSystem.IsIOS() || OperatingSystem.IsBrowser();
 
     private async Task<bool> TryPortableWpfMouseClickAsync(double x, double y, int clickCount)
     {
@@ -966,12 +1022,16 @@ public sealed class WpfAgentService : DevFlowAgentServiceBase
 
     private Task<bool> TryProcessPortableWpfMouseInputAsync(Window window, int kind, double screenX, double screenY, int button)
     {
-        return DispatchToApplicationAsync(() =>
+        if (Application.Current?.Dispatcher is not { } dispatcher)
+            return Task.FromResult(false);
+
+        return InvokeUntilNestedLoopAsync(dispatcher, (Action<bool> startedLoop) =>
         {
             if (!window.IsVisible)
                 return false;
 
             var rootPoint = window.PointFromScreen(new System.Windows.Point(screenX, screenY));
+            startedLoop(true);
             return TryProcessPortableWpfMouseInput(window, kind, rootPoint.X, rootPoint.Y, button);
         });
     }
@@ -1339,6 +1399,11 @@ public sealed class WpfAgentService : DevFlowAgentServiceBase
 
     private static byte[]? CapturePrimaryWindowScreenshot()
     {
+#if LIBREWPF
+        if (IsSingleSurface)
+            return CaptureSurface();
+#endif
+
         var app = Application.Current;
         var window = app?.MainWindow ?? app?.Windows.OfType<Window>().FirstOrDefault();
         if (window == null)
@@ -1354,12 +1419,9 @@ public sealed class WpfAgentService : DevFlowAgentServiceBase
         if (progpuPng != null)
             return progpuPng;
 
-        // RenderTargetBitmap needs the Windows-only wpfgfx: on macOS capture the app's own window instead, and
-        // report "no screenshot" (not a DllNotFoundException) when nothing could be captured.
+        // What the window server shows, title bar included, rather than the window drawn again.
         if (OperatingSystem.IsMacOS())
             return MacWindowCapture.CapturePng(NativeWindowNumber(window), window.Title);
-        if (!OperatingSystem.IsWindows())
-            return null;
 #endif
 
         var source = PresentationSource.FromVisual(window);
@@ -1367,17 +1429,96 @@ public sealed class WpfAgentService : DevFlowAgentServiceBase
         if (source?.CompositionTarget != null)
             dpi = 96.0 * source.CompositionTarget.TransformToDevice.M11;
 
-        var rtb = new RenderTargetBitmap(width, height, dpi, dpi, PixelFormats.Pbgra32);
+        var rtb = new RenderTargetBitmap((int)Math.Ceiling(width * dpi / 96), (int)Math.Ceiling(height * dpi / 96), dpi, dpi, PixelFormats.Pbgra32);
         rtb.Render(window);
+        return EncodePng(rtb);
+    }
 
+    private static byte[] EncodePng(BitmapSource bitmap)
+    {
         var encoder = new PngBitmapEncoder();
-        encoder.Frames.Add(BitmapFrame.Create(rtb));
+        encoder.Frames.Add(BitmapFrame.Create(bitmap));
         using var ms = new MemoryStream();
         encoder.Save(ms);
         return ms.ToArray();
     }
 
 #if LIBREWPF
+    /// <summary>
+    /// What a phone or browser application shows: its active window, which there draws the windows below it itself, with the
+    /// open popups. The bars and keyboard of the system and the native web views are not in it.
+    /// </summary>
+    private static byte[]? CaptureSurface()
+    {
+        var windows = Application.Current?.Windows.OfType<Window>().Where(w => w.IsVisible).ToList();
+        var top = windows?.FirstOrDefault(w => w.IsActive) ?? windows?.LastOrDefault();
+        if (top == null || RenderRoot(top) is not { } surface)
+            return null;
+
+        // A popup of a window below is hidden while another covers that window.
+        var popups = WpfVisualTreeWalker.OpenPopupRoots().OfType<FrameworkElement>()
+            .Where(root => LogicalTreeHelper.GetParent(root) is not Popup popup
+                || Window.GetWindow(popup.PlacementTarget ?? popup) is not { } owner || owner == top).ToList();
+        if (popups.Count > 0)
+        {
+            // Where a popup is on the surface is in pixels, what is drawn into the bitmap in its units.
+            var unit = 96 / surface.DpiX;
+            var drawn = new DrawingVisual();
+            using (var context = drawn.RenderOpen())
+            {
+                foreach (var root in popups)
+                {
+                    if (RenderRoot(root) is not { } image)
+                        continue;
+                    var origin = root.PointToScreen(new Point());
+                    context.DrawImage(image, new Rect(origin.X * unit, origin.Y * unit, image.PixelWidth * unit, image.PixelHeight * unit));
+                }
+            }
+            surface.Render(drawn);
+        }
+        return EncodePng(surface);
+    }
+
+    /// <summary>The element cut out of its window or popup; that alone is drawn, without what lies over it.</summary>
+    private static byte[]? CapturePortableElement(FrameworkElement element)
+    {
+        // A Popup element only marks the place; its content is shown in a window of its own.
+        if (element is Popup popup)
+        {
+            if (!popup.IsOpen || popup.Child is not FrameworkElement child)
+                return null;
+            element = child;
+        }
+
+        if (!element.IsVisible || PresentationSource.FromVisual(element)?.RootVisual is not FrameworkElement root || RenderRoot(root) is not { } image)
+            return null;
+
+        var bounds = ReferenceEquals(element, root)
+            ? new Rect(element.RenderSize)
+            : element.TransformToAncestor(root).TransformBounds(new Rect(element.RenderSize));
+        bounds.Scale(image.PixelWidth / root.ActualWidth, image.PixelHeight / root.ActualHeight);
+        var left = Math.Max(0, (int)Math.Floor(bounds.Left));
+        var top = Math.Max(0, (int)Math.Floor(bounds.Top));
+        var right = Math.Min(image.PixelWidth, (int)Math.Ceiling(bounds.Right));
+        var bottom = Math.Min(image.PixelHeight, (int)Math.Ceiling(bounds.Bottom));
+        return right <= left || bottom <= top ? null
+            : EncodePng(new CroppedBitmap(image, new Int32Rect(left, top, right - left, bottom - top)));
+    }
+
+    private static RenderTargetBitmap? RenderRoot(FrameworkElement root)
+    {
+        var scale = PresentationSource.FromVisual(root)?.CompositionTarget?.TransformToDevice.M11 ?? 1;
+        var width = (int)Math.Ceiling(root.ActualWidth * scale);
+        var height = (int)Math.Ceiling(root.ActualHeight * scale);
+        if (width <= 0 || height <= 0)
+            return null;
+
+        var bitmap = new RenderTargetBitmap(width, height, 96 * scale, 96 * scale, PixelFormats.Pbgra32);
+        // The renderer leaves out the root of a popup, which has a place of its own on the screen, but not what is in it.
+        bitmap.Render(root is Window || VisualTreeHelper.GetChildrenCount(root) == 0 ? root : (Visual)VisualTreeHelper.GetChild(root, 0));
+        return bitmap;
+    }
+
     private static byte[]? TryCaptureViaProGpu(Window window)
     {
         try
@@ -1491,7 +1632,6 @@ public sealed class WpfAgentService : DevFlowAgentServiceBase
                 return webViewBytes;
 
 #if LIBREWPF
-            // RenderTargetBitmap needs the Windows-only wpfgfx; off Windows an element request falls back to the window.
             if (target is FrameworkElement macFe && OperatingSystem.IsMacOS())
             {
                 var macBytes = CaptureElementOnMac(macFe);
@@ -1503,10 +1643,11 @@ public sealed class WpfAgentService : DevFlowAgentServiceBase
                     return null;
             }
 
-            if (target is FrameworkElement fe && OperatingSystem.IsWindows())
-#else
-            if (target is FrameworkElement fe)
+            // The part of its window or popup, at the scale the screen shows it: a phone scales inside the window.
+            if (target is FrameworkElement portableFe && !OperatingSystem.IsWindows() && !OperatingSystem.IsMacOS())
+                return CapturePortableElement(portableFe);
 #endif
+            if (target is FrameworkElement fe)
             {
                 var bytes = CaptureElementScreenshot(fe);
                 if (bytes != null)
