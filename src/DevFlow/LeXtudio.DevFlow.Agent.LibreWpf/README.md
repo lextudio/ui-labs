@@ -42,13 +42,15 @@ On an OpenAvalon version that publishes WPF's trace events, the agent offers the
 
 | Route under `/api/v1/ext/openavalon.rendering` | Returns |
 | --- | --- |
-| `GET summary?budget=16.7` | Frames per second, frames over the budget, average time of each stage, and the stage to blame |
+| `GET summary?budget=16.7` | Frames per second, frames over the budget, missed refreshes, average time of each stage, and the stage to blame |
 | `GET frames?after=<sequence>&limit=<n>` | One record per presented frame. Continue with the returned `last` |
 | `POST details` with `{"seconds": 5}`, then `GET details` | What each element cost to measure, arrange and draw. Recording slows the application |
 | `POST details/stop` | Stops that recording early |
 | `GET trace` | Recorded stages and elements as a Chrome trace for [ui.perfetto.dev](https://ui.perfetto.dev) |
 | `GET explain?element=<id>` | Position and scale in device pixels, the properties that decide sharpness, and findings |
 | `GET capture?window=<n>` | The window's content as the renderer draws it (PNG, without the title bar) |
+
+The budget is one refresh of the window's display, and `missedRefreshes` counts the refreshes that got no frame although an animation wanted one. `missedWithinBudget` is the part whose work would have fitted: the frames were late, not slow, so look at the frame pacing or the load of the system. Both need an OpenAvalon version that reports the display's refreshes, which so far happens only on macOS. Elsewhere `displayHz` and the two counts are `null`, and the budget is 16.7 ms.
 
 An idle window presents no frames, because WPF draws only when something changes. With `EnableProfiler`, the profiler's `fps` is the number of frames really presented instead of an estimate.
 

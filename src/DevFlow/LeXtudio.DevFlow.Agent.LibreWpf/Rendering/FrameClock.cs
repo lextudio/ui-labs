@@ -29,6 +29,54 @@ internal sealed record RenderedFrame(long Sequence, long Target, long PresentedA
 
     /// <summary>Time since the window's previous present, or 0 for its first. Longer than the work when the thread rested.</summary>
     public long IntervalTicks { get; init; }
+
+    /// <summary>The refresh period of the window's display, or 0 when it is unknown.</summary>
+    public long RefreshTicks { get; init; }
+
+    /// <summary>Refreshes since the previous frame that got none although an animation wanted one.</summary>
+    public int MissedRefreshes { get; init; }
+
+    /// <summary>True for a second frame in one refresh: the display shows only one of them.</summary>
+    public bool SharesRefresh { get; init; }
+
+    /// <summary>What the frame's work may take: one refresh of its display, or of a 60 Hz one when that is unknown.</summary>
+    public long BudgetTicks => RefreshTicks > 0 ? RefreshTicks : RenderingRecorder.DefaultBudgetTicks;
+}
+
+/// <summary>
+/// Counts the refreshes at which a window should have drawn and did not. WPF draws on demand, so a gap alone means nothing:
+/// it counts only while an animation asks for the next frame, and only since the window's last pass that found nothing to draw.
+/// </summary>
+internal sealed class RefreshClock
+{
+    // WPF's own delay between animation steps where the display's refreshes are unknown. A longer wait was asked for.
+    private const double FixedStepMilliseconds = 10;
+
+    private readonly Dictionary<long, (long Display, long Refresh, bool WantsNext)> _windows = new();
+    private readonly Dictionary<long, long> _skipped = new();
+    private double _nextStepMilliseconds = -1;
+
+    /// <summary>WPF scheduled its next animation step. A negative time means that nothing is animated.</summary>
+    public void Schedule(double milliseconds) => _nextStepMilliseconds = milliseconds;
+
+    /// <summary>The window had nothing to draw: another window is animated, or the animation changed nothing here.</summary>
+    public void Skip(long window, long time) => _skipped[window] = time;
+
+    /// <summary>A frame was presented for a refresh. Returns the refreshes missed before it, and whether it shares its own.</summary>
+    public (int Missed, bool Shares) Present(long window, long display, long period, long refresh, long time)
+    {
+        var rested = _skipped.Remove(window, out var skippedAt);
+        var wantsNext = _nextStepMilliseconds >= 0
+            && _nextStepMilliseconds <= Math.Max(FixedStepMilliseconds, 1.5 * RenderingRecorder.Milliseconds(period));
+        var known = _windows.TryGetValue(window, out var last) && last.Display == display;
+        _windows[window] = (display, refresh, wantsNext);
+        if (!known)
+            return (0, false);
+
+        var passed = refresh - last.Refresh;
+        var waited = rested ? Math.Min(passed, (time - skippedAt) / period) : passed;
+        return (last.WantsNext ? (int)Math.Clamp(waited - 1, 0, int.MaxValue) : 0, passed == 0);
+    }
 }
 
 /// <summary>

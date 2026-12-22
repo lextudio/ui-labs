@@ -9,8 +9,10 @@ namespace LeXtudio.DevFlow.Agent.Wpf.Rendering;
 /// </summary>
 internal sealed class RenderedFrameStats(RenderingRecorder recorder) : INativeFrameStatsProvider
 {
-    // The limits that the profiler uses for its own estimate.
+    // The limits that the profiler uses for its own estimate. On a display with a known rate, a frame janks when it takes
+    // one and a half refreshes, which is about the same limit at 60 Hz.
     private const double JankMilliseconds = 24;
+    private const double JankRefreshes = 1.5;
     private const double StallMilliseconds = 150;
 
     private long _lastSequence;
@@ -62,7 +64,8 @@ internal sealed class RenderedFrameStats(RenderingRecorder recorder) : INativeFr
         snapshot.FrameTimeMsP50 = work[work.Count / 2];
         snapshot.FrameTimeMsP95 = work[(int)((work.Count - 1) * 0.95)];
         snapshot.WorstFrameTimeMs = work[^1];
-        snapshot.JankFrameCount = work.Count(milliseconds => milliseconds >= JankMilliseconds);
+        snapshot.JankFrameCount = frames.Count(frame => RenderingRecorder.Milliseconds(frame.WorkTicks) >=
+            (frame.RefreshTicks > 0 ? RenderingRecorder.Milliseconds(frame.RefreshTicks) * JankRefreshes : JankMilliseconds));
         snapshot.UiThreadStallCount = work.Count(milliseconds => milliseconds >= StallMilliseconds);
         return true;
     }

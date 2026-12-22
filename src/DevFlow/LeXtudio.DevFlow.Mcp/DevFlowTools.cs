@@ -183,10 +183,11 @@ public static class DevFlowTools
 
     [McpServerTool(Name = "devflow_rendering_summary"), Description(
         "Why is this OpenAvalon application slow, now? Returns the real presented frames per second, how many recent frames " +
-        "were over the budget, the average time of each stage, and a verdict that names the stage to blame. Make the " +
+        "were over the budget, how many refreshes of the display got no frame although an animation wanted one, the " +
+        "average time of each stage, and a verdict that names the stage to blame, or says that frames were late without work. Make the " +
         "application do the slow thing first: WPF draws only when something changes, so an idle window has no frames.")]
     public static Task<string> RenderingSummary(
-        [Description("Milliseconds that one frame may take. The default is 16.7, one interval of a 60 Hz display.")]
+        [Description("Milliseconds that one frame may take. The default is one refresh of the window's display, or 16.7 when its rate is unknown.")]
         double? budgetMs = null,
         [Description("Agent HTTP port. Optional when only one agent is registered for this project.")]
         int? agentPort = null)

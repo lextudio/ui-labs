@@ -86,7 +86,13 @@ internal sealed class RenderingInspector
         result["seconds"] = Round(seconds);
         result["frames"] = frames.Count;
         result["overBudget"] = verdict.OverBudget;
-        result["budgetMs"] = Milliseconds(budget);
+        var refresh = frames.LastOrDefault()?.RefreshTicks ?? 0;
+        result["budgetMs"] = Milliseconds(budget ?? frames.LastOrDefault()?.BudgetTicks ?? RenderingRecorder.DefaultBudgetTicks);
+        // Null when the display's refreshes are unknown. Missed refreshes are then unknown too, not zero.
+        result["displayHz"] = refresh > 0 ? Math.Round((double)Stopwatch.Frequency / refresh) : null;
+        result["missedRefreshes"] = refresh > 0 ? verdict.Missed : null;
+        result["missedWithinBudget"] = refresh > 0 ? verdict.MissedWithinBudget : null;
+        result["framesSharingARefresh"] = refresh > 0 ? frames.Count(frame => frame.SharesRefresh) : null;
         result["longestMs"] = frames.Count == 0 ? null : Milliseconds(frames.Max(frame => frame.WorkTicks));
         var stages = new JsonObject();
         foreach (var stage in Enum.GetValues<FrameStage>())
@@ -111,6 +117,8 @@ internal sealed class RenderingInspector
             ["atMs"] = Milliseconds(frame.PresentedAt),
             ["workMs"] = Milliseconds(frame.WorkTicks),
             ["intervalMs"] = Milliseconds(frame.IntervalTicks),
+            ["refreshMs"] = frame.RefreshTicks > 0 ? Milliseconds(frame.RefreshTicks) : null,
+            ["missedRefreshes"] = frame.MissedRefreshes,
             ["stageMs"] = new JsonArray(frame.StageTicks.Select(ticks => (JsonNode)Milliseconds(ticks)).ToArray()),
         }).ToArray());
         return Json(result);
@@ -365,8 +373,9 @@ internal sealed class RenderingInspector
 
     private static JsonArray Strings(IEnumerable<string> values) => new(values.Select(value => (JsonNode?)value).ToArray());
 
-    private static long ReadBudget(HttpRequest request) =>
-        (long)(ReadNumber(request, "budget", RenderingRecorder.Milliseconds(RenderingRecorder.DefaultBudgetTicks), 1, 1000) * Stopwatch.Frequency / 1000);
+    /// <summary>The budget that the reader asks for, or null for the refresh of each frame's display.</summary>
+    private static long? ReadBudget(HttpRequest request) =>
+        ReadNumber(request, "budget", 0, 1, 1000) is > 0 and var budget ? (long)(budget * Stopwatch.Frequency / 1000) : null;
 
     private static double ReadNumber(HttpRequest request, string name, double fallback, double minimum, double maximum) =>
         request.QueryParams.TryGetValue(name, out var text) && double.TryParse(text, CultureInfo.InvariantCulture, out var value) && double.IsFinite(value)

@@ -93,6 +93,81 @@ public sealed class RenderingRecorderTests : IDisposable
     }
 
     [Fact]
+    public void TheBudgetIsOneRefreshOfTheDisplay()
+    {
+        // 9 ms of work: fine at 60 Hz, too slow at 120 Hz.
+        PresentAt(120, refreshes: [1, 3, 5, 7, 9, 11], workMilliseconds: 9);
+        var body = Body(_inspector.Summary(Request()));
+        Assert.Equal((120, 8.33), ((double)body["displayHz"]!, (double)body["budgetMs"]!));
+        Assert.Equal(6, (int)body["overBudget"]!);
+        Assert.Equal((5, 0), ((int)body["missedRefreshes"]!, (int)body["missedWithinBudget"]!));
+        Assert.Equal("present", (string)body["cause"]!);
+
+        body = Body(_inspector.Summary(Request(("budget", "16.7"))));
+        Assert.Equal((16.7, 0), ((double)body["budgetMs"]!, (int)body["overBudget"]!));
+    }
+
+    [Fact]
+    public void FramesThatAreLateWithoutWorkAreNotCalledFine()
+    {
+        PresentAt(120, refreshes: [1, 3, 5, 7, 9, 11], workMilliseconds: 1);
+        var body = Body(_inspector.Summary(Request()));
+        Assert.Equal((0, 5), ((int)body["overBudget"]!, (int)body["missedWithinBudget"]!));
+        Assert.Equal("late", (string)body["cause"]!);
+        Assert.Equal([0, 1, 1, 1, 1, 1], Body(_inspector.Frames(Request()))["frames"]!.AsArray().Select(frame => (int)frame!["missedRefreshes"]!));
+    }
+
+    [Fact]
+    public void AnUnknownDisplayHasNoMissedRefreshes()
+    {
+        Present(5);
+        var body = Body(_inspector.Summary(Request()));
+        Assert.Null(body["displayHz"]);
+        Assert.Null(body["missedRefreshes"]);
+        Assert.Equal(16.67, (double)body["budgetMs"]!);
+    }
+
+    [Fact]
+    public void AGapCountsOnlyWhileAnAnimationWantsTheNextFrame()
+    {
+        var clock = new RefreshClock();
+        var period = Stopwatch.Frequency / 120;
+        (int, bool) Present(long refresh, long window = 1, long display = 7) => clock.Present(window, display, period, refresh, refresh * period);
+
+        // At rest, as after a key press: nothing is animated.
+        clock.Schedule(-1);
+        Assert.Equal((0, false), Present(10));
+        Assert.Equal((0, false), Present(50));
+
+        clock.Schedule(8.3);
+        Assert.Equal((0, false), Present(90));
+        Assert.Equal((0, false), Present(91));
+        Assert.Equal((3, false), Present(95));
+        Assert.Equal((0, true), Present(95));
+
+        // Until its last pass without anything to draw the window rested. A pass of another window says nothing.
+        clock.Skip(1, 96 * period);
+        clock.Skip(1, 97 * period);
+        clock.Skip(2, 98 * period);
+        Assert.Equal((1, false), Present(99));
+        clock.Skip(1, 149 * period);
+        Assert.Equal((0, false), Present(150));
+
+        // Another display counts its own refreshes.
+        Assert.Equal((0, false), Present(5, display: 8));
+
+        // An animation at 30 frames per second asks for a longer wait.
+        clock.Schedule(33.3);
+        Assert.Equal((0, false), Present(6, display: 8));
+        Assert.Equal((0, false), Present(10, display: 8));
+
+        // The old fixed step is what a display without pacing gets. It is still an animation.
+        clock.Schedule(10);
+        Present(11, display: 8);
+        Assert.Equal((1, false), Present(13, display: 8));
+    }
+
+    [Fact]
     public void TwoWindowsDoNotAddUpToOneRate()
     {
         var frames = Enumerable.Range(0, 180).Select(i => new RenderedFrame(i, i % 3 == 0 ? 1 : 2, 0, new long[RenderedFrame.StageCount]));
@@ -165,6 +240,21 @@ public sealed class RenderingRecorderTests : IDisposable
     [InlineData(null, null)]
     public void ReadsTheElementFromTheArguments(string? arguments, int? expected) =>
         Assert.Equal(expected, (int?)RenderingRecorder.ReadElement(arguments));
+
+    private void PresentAt(int hertz, long[] refreshes, double workMilliseconds)
+    {
+        _recorder.Touch();
+        var period = Stopwatch.Frequency / hertz;
+        var work = (long)(workMilliseconds * Stopwatch.Frequency / 1000);
+        var now = Stopwatch.GetTimestamp();
+        foreach (var refresh in refreshes)
+        {
+            _recorder.Record(11062, 0, "[8.3]", now + refresh * period);
+            _recorder.Record(11034, 1, null, now + refresh * period);
+            _recorder.Record(11035, 1, null, now + refresh * period + work);
+            _recorder.RecordRefresh(1, 7, period, refresh, now + refresh * period + work);
+        }
+    }
 
     private void Present(int count)
     {

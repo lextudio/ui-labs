@@ -293,10 +293,30 @@ internal sealed class RenderingRecorder : IDisposable
             case 11033: CurrentThread().Frame.End(FrameStage.Render, time); break;
             case 11034: CurrentThread().Frame.Begin(FrameStage.Present, time); break;
             case 11035: CurrentThread().Frame.End(FrameStage.Present, time, target); break;
+            case 11062 when ReadNumber(arguments) is { } delay: CurrentThread().Refresh.Schedule(delay); break;
+            case 20002: CurrentThread().Refresh.Skip(target, time); break;
             // Another session, such as dotnet-trace, can raise the level while no details are wanted.
             case 11 or 7008 or 7009 or 7013 or 7014 or 11063 or 11064 when _details:
                 RecordElement(id, arguments, time);
                 break;
+        }
+    }
+
+    /// <summary>The refresh that the window's last frame is for. It follows that frame's present, on the same thread.</summary>
+    internal void RecordRefresh(long target, long display, long period, long refresh, long time)
+    {
+        var (missed, shares) = CurrentThread().Refresh.Present(target, display, period, refresh, time);
+        lock (_gate)
+        {
+            for (var sequence = _lastSequence; sequence > 0 && sequence > _lastSequence - FrameCapacity; sequence--)
+            {
+                ref var frame = ref _frames[sequence % FrameCapacity];
+                if (frame!.Target != target)
+                    continue;
+
+                frame = frame with { RefreshTicks = period, MissedRefreshes = missed, SharesRefresh = shares };
+                break;
+            }
         }
     }
 
@@ -323,6 +343,12 @@ internal sealed class RenderingRecorder : IDisposable
             case 11064: CurrentThread().Element.End(ElementWork.OnRender, element, time); break;
         }
     }
+
+    /// <summary>The only number of a JSON array such as <c>[8.33]</c>.</summary>
+    internal static double? ReadNumber(string? arguments) =>
+        arguments is ['[', .., ']'] && double.TryParse(arguments.AsSpan(1, arguments.Length - 2), NumberStyles.Float, CultureInfo.InvariantCulture, out var value)
+            ? value
+            : null;
 
     /// <summary>The first number of a JSON array such as <c>[42,100,26.5]</c>.</summary>
     internal static long? ReadElement(string? arguments)
@@ -383,6 +409,7 @@ internal sealed class RenderingRecorder : IDisposable
         public int Generation { get; }
         public int ThreadId { get; }
         public FrameClock Frame { get; }
+        public RefreshClock Refresh { get; } = new();
         public ElementClock Element { get; }
     }
 
@@ -430,6 +457,11 @@ internal sealed class RenderingRecorder : IDisposable
             {
                 if (e.Payload is [int id, string arguments, ..])
                     recorder.Record(id, 0, arguments, time);
+            }
+            else if (e.EventSource.Name == CompositionSource && e.EventId == 20001)
+            {
+                if (e.Payload is [long window, long display, long period, long refresh, ..])
+                    recorder.RecordRefresh(window, display, period, refresh, time);
             }
             else if (e.EventSource.Name == CompositionSource && e.Payload is [long target, ..])
             {

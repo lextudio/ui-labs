@@ -5,6 +5,15 @@ internal sealed record FrameVerdict(string Cause, string Text, int OverBudget, i
 {
     private const double SingleCauseShare = 0.4;
 
+    // A few refreshes are always lost to the system. Below this share nobody sees it.
+    private const double LateShare = 0.02;
+
+    /// <summary>Refreshes that got no frame while an animation wanted one.</summary>
+    public int Missed { get; private init; }
+
+    /// <summary>The part of <see cref="Missed"/> before frames whose work fitted into the budget: they were late, not slow.</summary>
+    public int MissedWithinBudget { get; private init; }
+
     /// <summary>The words for each cause. Layout covers three stages, because the user fixes them in the same place.</summary>
     private static readonly (string Cause, string Words, string Hint, FrameStage[] Stages)[] Causes =
     [
@@ -21,9 +30,24 @@ internal sealed record FrameVerdict(string Cause, string Text, int OverBudget, i
         ("present", "presenting", "The GPU or the display is behind; without GPU time the recorder cannot tell which.", [FrameStage.Present]),
     ];
 
-    public static FrameVerdict Of(IReadOnlyList<RenderedFrame> frames, long budgetTicks)
+    /// <param name="frames">The frames to judge.</param>
+    /// <param name="budgetTicks">What a frame may take, or null for one refresh of the display that it was drawn for.</param>
+    public static FrameVerdict Of(IReadOnlyList<RenderedFrame> frames, long? budgetTicks = null)
     {
-        var slow = frames.Where(frame => frame.WorkTicks > budgetTicks).ToList();
+        var slow = frames.Where(frame => frame.WorkTicks > (budgetTicks ?? frame.BudgetTicks)).ToList();
+        var missed = frames.Sum(frame => frame.MissedRefreshes);
+        var late = missed - slow.Sum(frame => frame.MissedRefreshes);
+        return OfWork(frames, slow, missed, late) with { Missed = missed, MissedWithinBudget = late };
+    }
+
+    private static FrameVerdict OfWork(IReadOnlyList<RenderedFrame> frames, List<RenderedFrame> slow, int missed, int late)
+    {
+        if (late > missed - late && late >= LateShare * (frames.Count + missed))
+        {
+            return new("late", $"Late, not slow: {late} of {frames.Count + missed} refreshes got no frame although the work would have fitted. " +
+                "Look at the frame pacing, garbage collection and the load of the system.", slow.Count, frames.Count);
+        }
+
         if (slow.Count == 0)
             return new("none", frames.Count == 0 ? "No frames were presented." : "Every frame was within the budget.", 0, frames.Count);
 
