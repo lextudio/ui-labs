@@ -22,6 +22,7 @@ internal sealed class RenderingInspector
     private const double DefaultDetailsSeconds = 5;
     private const double MaxDetailsSeconds = 30;
     private const int MaxElements = 100;
+    private const int MaxLayoutStarts = 20;
 
     // When nothing was presented for this long the window counts as idle: WPF draws only when something changes.
     private const double IdleMilliseconds = 500;
@@ -56,7 +57,7 @@ internal sealed class RenderingInspector
             request => Task.FromResult(StartDetails(request)), annotations: readOnly);
         extension.MapTool("rendering_details_stop", "Stop the details recording early.", "POST", "/details/stop",
             _ => { _recorder.StopDetails(); return Details(null); }, annotations: readOnly);
-        extension.MapTool("rendering_details", "The most expensive elements of the last details recording.", "GET", "/details",
+        extension.MapTool("rendering_details", "The most expensive elements of the last details recording, and which code started the layouts.", "GET", "/details",
             Details, annotations: readOnly);
         extension.MapTool("rendering_trace", "The recorded stages and elements as a Chrome trace, which ui.perfetto.dev opens.", "GET", "/trace",
             _ => Task.FromResult(Trace()), annotations: readOnly);
@@ -94,6 +95,7 @@ internal sealed class RenderingInspector
         result["missedWithinBudget"] = refresh > 0 ? verdict.MissedWithinBudget : null;
         result["framesSharingARefresh"] = refresh > 0 ? frames.Count(frame => frame.SharesRefresh) : null;
         result["longestMs"] = frames.Count == 0 ? null : Milliseconds(frames.Max(frame => frame.WorkTicks));
+        result["gcPauseMs"] = Milliseconds(frames.Sum(frame => frame.GcPauseTicks));
         var stages = new JsonObject();
         foreach (var stage in Enum.GetValues<FrameStage>())
             stages[StageName(stage)] = frames.Count == 0 ? null : Milliseconds((long)frames.Average(frame => frame.StageTicks[(int)stage]));
@@ -119,6 +121,7 @@ internal sealed class RenderingInspector
             ["intervalMs"] = Milliseconds(frame.IntervalTicks),
             ["refreshMs"] = frame.RefreshTicks > 0 ? Milliseconds(frame.RefreshTicks) : null,
             ["missedRefreshes"] = frame.MissedRefreshes,
+            ["gcPauseMs"] = Milliseconds(frame.GcPauseTicks),
             ["stageMs"] = new JsonArray(frame.StageTicks.Select(ticks => (JsonNode)Milliseconds(ticks)).ToArray()),
         }).ToArray());
         return Json(result);
@@ -153,7 +156,14 @@ internal sealed class RenderingInspector
     {
         var (costs, typeNames, seconds) = _recorder.ReadDetails();
         // The events carry WPF's internal element number. Only the elements themselves can say which one they are.
-        return await OnUiThread(() => Json(DescribeCosts(costs, typeNames, seconds, FindElements(costs.Keys.ToHashSet())))).ConfigureAwait(false);
+        var starts = _recorder.ReadLayoutStarts();
+        return await OnUiThread(() =>
+        {
+            var shown = FindElements(costs.Keys.Concat(starts.Select(start => start.Element)).ToHashSet());
+            var result = DescribeCosts(costs, typeNames, seconds, shown);
+            result["layoutStarts"] = DescribeLayoutStarts(starts, typeNames, shown);
+            return Json(result);
+        }).ConfigureAwait(false);
     }
 
     internal JsonObject DescribeCosts(
@@ -162,10 +172,7 @@ internal sealed class RenderingInspector
         double seconds,
         Dictionary<long, (string Id, string Type)> shown)
     {
-        string TypeOf(long element) => shown.TryGetValue(element, out var known)
-            ? known.Type
-            : typeNames.TryGetValue(element, out var name) ? name[(name.LastIndexOf('.') + 1)..] : "(no longer shown)";
-
+        string TypeOf(long element) => RenderingInspector.TypeOf(element, typeNames, shown);
         var total = costs.Values.Sum(cost => cost.TotalTicks);
         return new JsonObject
         {
@@ -192,6 +199,29 @@ internal sealed class RenderingInspector
                 .ToArray()),
         };
     }
+
+    /// <summary>Who invalidated a measure while no layout was waiting, and the first element that it touched.</summary>
+    internal static JsonArray DescribeLayoutStarts(
+        List<(LayoutOrigin Origin, long Element, int Count)> starts, Dictionary<long, string> typeNames, Dictionary<long, (string Id, string Type)> shown) =>
+        new(starts
+            // A list that makes its items anew starts a layout from another element each time.
+            .GroupBy(start => (start.Origin, Type: TypeOf(start.Element, typeNames, shown)))
+            .Select(group => (group.Key, Count: group.Sum(start => start.Count), group.First().Element))
+            .OrderByDescending(item => item.Count)
+            .Take(MaxLayoutStarts)
+            .Select(item => (JsonNode)new JsonObject
+            {
+                ["by"] = item.Key.Origin.By,
+                ["call"] = item.Key.Origin.Call,
+                ["type"] = item.Key.Type,
+                ["element"] = shown.TryGetValue(item.Element, out var known) ? known.Id : null,
+                ["count"] = item.Count,
+            })
+            .ToArray());
+
+    private static string TypeOf(long element, Dictionary<long, string> typeNames, Dictionary<long, (string Id, string Type)> shown) =>
+        shown.TryGetValue(element, out var known) ? known.Type
+            : typeNames.TryGetValue(element, out var name) ? name[(name.LastIndexOf('.') + 1)..] : "(no longer shown)";
 
     private HttpResponse Trace()
     {

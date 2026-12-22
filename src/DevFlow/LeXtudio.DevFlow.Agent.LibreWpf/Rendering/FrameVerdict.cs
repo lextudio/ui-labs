@@ -5,8 +5,17 @@ internal sealed record FrameVerdict(string Cause, string Text, int OverBudget, i
 {
     private const double SingleCauseShare = 0.4;
 
+    // Frames just above the budget would fit without anything they do. A short pause is then not what to look at.
+    private const double SmallestPauseShare = 0.25;
+
     // A few refreshes are always lost to the system. Below this share nobody sees it.
     private const double LateShare = 0.02;
+
+    private const string GarbageCollection = "garbageCollection";
+    private const string GarbageHint = "Look at what the application allocates in every frame.";
+
+    private static string Pauses(IEnumerable<RenderedFrame> frames) =>
+        FormattableString.Invariant($"{RenderingRecorder.Milliseconds(frames.Sum(frame => frame.GcPauseTicks)):0.#} ms in all");
 
     /// <summary>Refreshes that got no frame while an animation wanted one.</summary>
     public int Missed { get; private init; }
@@ -37,21 +46,43 @@ internal sealed record FrameVerdict(string Cause, string Text, int OverBudget, i
         var slow = frames.Where(frame => frame.WorkTicks > (budgetTicks ?? frame.BudgetTicks)).ToList();
         var missed = frames.Sum(frame => frame.MissedRefreshes);
         var late = missed - slow.Sum(frame => frame.MissedRefreshes);
-        return OfWork(frames, slow, missed, late) with { Missed = missed, MissedWithinBudget = late };
+        return OfWork(frames, slow, missed, late, budgetTicks) with { Missed = missed, MissedWithinBudget = late };
     }
 
-    private static FrameVerdict OfWork(IReadOnlyList<RenderedFrame> frames, List<RenderedFrame> slow, int missed, int late)
+    private static FrameVerdict OfWork(IReadOnlyList<RenderedFrame> frames, List<RenderedFrame> slow, int missed, int late, long? budgetTicks)
     {
         if (late > missed - late && late >= LateShare * (frames.Count + missed))
         {
+            // A pause that took at least half of the lost time explains the frame.
+            var paused = frames.Except(slow).Where(frame => frame.MissedRefreshes > 0 && frame.GcPauseTicks * 2 >= frame.MissedRefreshes * frame.RefreshTicks).ToList();
+            if (paused.Sum(frame => frame.MissedRefreshes) * 2 > late)
+            {
+                return new(GarbageCollection, $"Late because of garbage collection: its pauses explain {paused.Sum(frame => frame.MissedRefreshes)} of the {late} refreshes " +
+                    $"that got no frame ({Pauses(paused)}). {GarbageHint}", slow.Count, frames.Count);
+            }
+
             return new("late", $"Late, not slow: {late} of {frames.Count + missed} refreshes got no frame although the work would have fitted. " +
-                "Look at the frame pacing, garbage collection and the load of the system.", slow.Count, frames.Count);
+                "Garbage collection does not explain it. Look at the frame pacing and the load of the system.", slow.Count, frames.Count);
         }
 
         if (slow.Count == 0)
             return new("none", frames.Count == 0 ? "No frames were presented." : "Every frame was within the budget.", 0, frames.Count);
 
+        var stopped = slow.Where(frame => frame.WorkTicks - frame.GcPauseTicks <= (budgetTicks ?? frame.BudgetTicks)).ToList();
+        if (stopped.Count * 2 > slow.Count && stopped.Sum(frame => frame.GcPauseTicks) >= SmallestPauseShare * stopped.Sum(frame => frame.WorkTicks))
+        {
+            return new(GarbageCollection, $"Slow because of garbage collection: {stopped.Count} of {slow.Count} slow frames would have fitted without its pauses " +
+                $"({Pauses(stopped)}). {GarbageHint}", slow.Count, frames.Count);
+        }
+
         double total = slow.Sum(frame => frame.WorkTicks);
+        var pause = slow.Sum(frame => frame.GcPauseTicks) / total;
+        if (pause >= SingleCauseShare)
+        {
+            return new(GarbageCollection, $"Slow because of garbage collection ({pause:P0} of the time in slow frames, {Pauses(slow)}). {GarbageHint}",
+                slow.Count, frames.Count);
+        }
+
         var shares = Causes
             .Select(cause => (cause, share: slow.Sum(frame => cause.Stages.Sum(stage => frame.StageTicks[(int)stage])) / total))
             .OrderByDescending(item => item.share)

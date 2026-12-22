@@ -1,7 +1,9 @@
 using System.Diagnostics;
 using System.Diagnostics.Tracing;
+using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Windows;
 using LeXtudio.DevFlow.Agent.Wpf.Rendering;
 using Microsoft.Maui.DevFlow.Agent.Core;
 using Xunit;
@@ -10,10 +12,15 @@ namespace LeXtudio.DevFlow.Agent.LibreWpf.Tests.Rendering;
 
 public sealed class RenderingRecorderTests : IDisposable
 {
-    private readonly RenderingRecorder _recorder = new();
+    private readonly RenderingRecorder _recorder;
+    private TimeSpan _gcPause, _gcPausePerFrame;
     private readonly RenderingInspector _inspector;
 
-    public RenderingRecorderTests() => _inspector = new RenderingInspector(_recorder);
+    public RenderingRecorderTests()
+    {
+        _recorder = new(() => _gcPause += _gcPausePerFrame);
+        _inspector = new RenderingInspector(_recorder);
+    }
 
     public void Dispose() => _recorder.Dispose();
 
@@ -115,6 +122,71 @@ public sealed class RenderingRecorderTests : IDisposable
         Assert.Equal((0, 5), ((int)body["overBudget"]!, (int)body["missedWithinBudget"]!));
         Assert.Equal("late", (string)body["cause"]!);
         Assert.Equal([0, 1, 1, 1, 1, 1], Body(_inspector.Frames(Request()))["frames"]!.AsArray().Select(frame => (int)frame!["missedRefreshes"]!));
+    }
+
+    [Theory]
+    [InlineData(1, "late")]
+    [InlineData(8, "garbageCollection")]
+    public void PausesOfTheGarbageCollectorExplainLateFrames(int pauseMilliseconds, string cause)
+    {
+        _gcPausePerFrame = TimeSpan.FromMilliseconds(pauseMilliseconds);
+        PresentAt(120, refreshes: [1, 3, 5, 7, 9, 11], workMilliseconds: 1);
+        var body = Body(_inspector.Summary(Request()));
+        Assert.Equal(cause, (string)body["cause"]!);
+        Assert.Equal(5 * pauseMilliseconds, (double)body["gcPauseMs"]!, 0.1);
+        Assert.Equal(pauseMilliseconds, (double)Body(_inspector.Frames(Request()))["frames"]![1]!["gcPauseMs"]!, 0.1);
+    }
+
+    [Theory]
+    [InlineData(12, 1, "present")]
+    [InlineData(9, 1, "present")] // They would fit, but the pause is a small part of them.
+    [InlineData(12, 5, "garbageCollection")] // Without the pauses the frames would fit.
+    [InlineData(100, 30, "present")]
+    [InlineData(100, 50, "garbageCollection")]
+    public void PausesOfTheGarbageCollectorExplainSlowFrames(int workMilliseconds, int pauseMilliseconds, string cause)
+    {
+        _gcPausePerFrame = TimeSpan.FromMilliseconds(pauseMilliseconds);
+        PresentAt(120, refreshes: [1, 3, 5, 7, 9, 11], workMilliseconds);
+        Assert.Equal(cause, (string)Body(_inspector.Summary(Request()))["cause"]!);
+    }
+
+    [Fact]
+    public void LayoutsAreCountedByTheCodeThatStartedThem()
+    {
+        var width = new LayoutOrigin("MainWindow.OnTick", "FrameworkElement.Width");
+        _recorder.AddLayoutStart(width, 1);
+        _recorder.AddLayoutStart(width, 2);
+        _recorder.AddLayoutStart(width, 2);
+        _recorder.AddLayoutStart(new("An animation", null), 1);
+        var starts = RenderingInspector.DescribeLayoutStarts(_recorder.ReadLayoutStarts(),
+            new() { [1] = "System.Windows.Controls.Border", [2] = "System.Windows.Controls.Border" }, new() { [2] = ("e7", "Border") });
+        Assert.Equal(2, starts.Count);
+        Assert.Equal(("MainWindow.OnTick", "FrameworkElement.Width", "Border", "e7", 3),
+            ((string)starts[0]!["by"]!, (string)starts[0]!["call"]!, (string)starts[0]!["type"]!, (string)starts[0]!["element"]!, (int)starts[0]!["count"]!));
+        Assert.Null(starts[1]!["call"]);
+    }
+
+    [Fact]
+    public void TheOriginIsTheApplicationsMethodAndWhatItCalled()
+    {
+        var measure = Method(typeof(UIElement), "InvalidateMeasure");
+        var width = typeof(FrameworkElement).GetProperty("Width")!.SetMethod!;
+        var mine = Method(typeof(RenderingRecorderTests), nameof(TheOriginIsTheApplicationsMethodAndWhatItCalled));
+        var dispatcher = Method(typeof(System.Windows.Threading.Dispatcher), "PushFrame");
+        Assert.Equal(new("RenderingRecorderTests." + mine.Name, "FrameworkElement.Width"), LayoutOrigin.Of([measure, width, mine]));
+
+        // Main is below the message loop, so it did not start this layout.
+        Assert.Equal(new("WPF itself", null), LayoutOrigin.Of([measure, dispatcher, mine]));
+
+        // A layout pass that is running already, even when the application asked for it.
+        var childChanged = typeof(UIElement).GetMethod("OnChildDesiredSizeChanged", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        Assert.Null(LayoutOrigin.Of([measure, childChanged, Method(typeof(UIElement), "Measure"), mine]));
+        Assert.Null(LayoutOrigin.Of([measure, Method(typeof(UIElement), "Measure"), mine]));
+
+        Func<MethodBase> lambda = () => MethodBase.GetCurrentMethod()!;
+        Assert.Equal("RenderingRecorderTests." + mine.Name, LayoutOrigin.Of([lambda()])!.Value.By);
+
+        static MethodBase Method(Type type, string name) => type.GetMethods().First(method => method.Name == name);
     }
 
     [Fact]

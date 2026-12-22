@@ -39,6 +39,9 @@ internal sealed record RenderedFrame(long Sequence, long Target, long PresentedA
     /// <summary>True for a second frame in one refresh: the display shows only one of them.</summary>
     public bool SharesRefresh { get; init; }
 
+    /// <summary>How long garbage collection stopped all threads since the window's previous present. It is part of the stages it fell into.</summary>
+    public long GcPauseTicks { get; init; }
+
     /// <summary>What the frame's work may take: one refresh of its display, or of a 60 Hz one when that is unknown.</summary>
     public long BudgetTicks => RefreshTicks > 0 ? RefreshTicks : RenderingRecorder.DefaultBudgetTicks;
 }

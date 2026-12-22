@@ -184,7 +184,7 @@ public static class DevFlowTools
     [McpServerTool(Name = "devflow_rendering_summary"), Description(
         "Why is this OpenAvalon application slow, now? Returns the real presented frames per second, how many recent frames " +
         "were over the budget, how many refreshes of the display got no frame although an animation wanted one, the " +
-        "average time of each stage, and a verdict that names the stage to blame, or says that frames were late without work. Make the " +
+        "average time of each stage, and a verdict that names the stage to blame, or garbage collection, or says that frames were late without work. Make the " +
         "application do the slow thing first: WPF draws only when something changes, so an idle window has no frames.")]
     public static Task<string> RenderingSummary(
         [Description("Milliseconds that one frame may take. The default is one refresh of the window's display, or 16.7 when its rate is unknown.")]
@@ -205,7 +205,8 @@ public static class DevFlowTools
 
     [McpServerTool(Name = "devflow_rendering_details"), Description(
         "Which elements make an OpenAvalon application slow? Records every measure, arrange and draw for a few seconds, then " +
-        "returns the most expensive types and elements with their IDs. Use it after devflow_rendering_summary blames " +
+        "returns the most expensive types and elements with their IDs, and layoutStarts: the application's methods that made WPF " +
+        "lay out again, with what they set and how often. Use it after devflow_rendering_summary blames " +
         "layout. The application is slower during the recording, so compare shares, not milliseconds.")]
     public static Task<string> RenderingDetails(
         [Description("Seconds to record, from 0.5 to 20.")] double seconds = 3,

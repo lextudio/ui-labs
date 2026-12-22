@@ -23,6 +23,7 @@ internal sealed class RenderingRecorder : IDisposable
     internal const int FrameCapacity = 600;
     private const int StageCapacity = 16 * 1024;
     private const int ElementCapacity = 200_000;
+    private const int LayoutStartCapacity = 10_000;
     internal static readonly long DefaultBudgetTicks = Stopwatch.Frequency / 60;
     private static readonly TimeSpan ReadTimeout = TimeSpan.FromSeconds(10);
 
@@ -34,7 +35,9 @@ internal sealed class RenderingRecorder : IDisposable
     private readonly RenderedFrame?[] _frames = new RenderedFrame?[FrameCapacity];
     private readonly TraceInterval[] _stages = new TraceInterval[StageCapacity];
     private readonly List<ThreadState> _threads = new();
-    private readonly Dictionary<long, long> _lastPresents = new();
+    private readonly Dictionary<long, (long Time, long GcPause)> _lastPresents = new();
+    private readonly Dictionary<(LayoutOrigin Origin, long Element), int> _layoutStarts = new();
+    private readonly Func<TimeSpan> _gcPause;
     private readonly Dictionary<long, ElementCost> _costs = new();
     private readonly Dictionary<long, string> _typeNames = new();
     private readonly List<TraceInterval> _elements = new();
@@ -52,8 +55,10 @@ internal sealed class RenderingRecorder : IDisposable
     private bool _live;
     private volatile bool _details;
 
-    internal RenderingRecorder()
+    /// <param name="gcPause">The time that garbage collection has stopped all threads so far.</param>
+    internal RenderingRecorder(Func<TimeSpan>? gcPause = null)
     {
+        _gcPause = gcPause ?? GC.GetTotalPauseDuration;
         _listener = new Listener(this);
         _timer = new Timer(_ => StopWhatNobodyNeeds());
     }
@@ -111,6 +116,7 @@ internal sealed class RenderingRecorder : IDisposable
             _costs.Clear();
             _typeNames.Clear();
             _elements.Clear();
+            _layoutStarts.Clear();
             _generation++; // Drops elements that were open in an earlier recording.
             _detailsStartedAt = Stopwatch.GetTimestamp();
             _detailsEndsAt = _detailsStartedAt + (long)(duration.TotalSeconds * Stopwatch.Frequency);
@@ -201,6 +207,13 @@ internal sealed class RenderingRecorder : IDisposable
             });
             return (costs, new(_typeNames), ticks / (double)Stopwatch.Frequency);
         }
+    }
+
+    /// <summary>What started the layouts of the last details recording, the most frequent first.</summary>
+    public List<(LayoutOrigin Origin, long Element, int Count)> ReadLayoutStarts()
+    {
+        lock (_gate)
+            return _layoutStarts.OrderByDescending(pair => pair.Value).Select(pair => (pair.Key.Origin, pair.Key.Element, pair.Value)).ToList();
     }
 
     public (List<TraceInterval> Intervals, Dictionary<long, string> TypeNames) ReadTrace()
@@ -296,7 +309,7 @@ internal sealed class RenderingRecorder : IDisposable
             case 11062 when ReadNumber(arguments) is { } delay: CurrentThread().Refresh.Schedule(delay); break;
             case 20002: CurrentThread().Refresh.Skip(target, time); break;
             // Another session, such as dotnet-trace, can raise the level while no details are wanted.
-            case 11 or 7008 or 7009 or 7013 or 7014 or 11063 or 11064 when _details:
+            case 11 or 7008 or 7009 or 7013 or 7014 or 7023 or 11063 or 11064 when _details:
                 RecordElement(id, arguments, time);
                 break;
         }
@@ -339,6 +352,10 @@ internal sealed class RenderingRecorder : IDisposable
             case 7009: CurrentThread().Element.End(ElementWork.Measure, element, time); break;
             case 7013: CurrentThread().Element.Begin(ElementWork.Arrange, element, time); break;
             case 7014: CurrentThread().Element.End(ElementWork.Arrange, element, time); break;
+            case 7023:
+                if (LayoutOrigin.Current() is { } origin)
+                    AddLayoutStart(origin, element);
+                break;
             case 11063: CurrentThread().Element.Begin(ElementWork.OnRender, element, time); break;
             case 11064: CurrentThread().Element.End(ElementWork.OnRender, element, time); break;
         }
@@ -362,16 +379,27 @@ internal sealed class RenderingRecorder : IDisposable
             : null;
     }
 
+    internal void AddLayoutStart(LayoutOrigin origin, long element)
+    {
+        lock (_gate)
+        {
+            if (_layoutStarts.TryGetValue((origin, element), out var count) || _layoutStarts.Count < LayoutStartCapacity)
+                _layoutStarts[(origin, element)] = count + 1;
+        }
+    }
+
     private void AddFrame(long target, long time, long[] ticks)
     {
+        var gcPause = (long)(_gcPause().TotalSeconds * Stopwatch.Frequency);
         lock (_gate)
         {
             _lastSequence++;
             _frames[_lastSequence % FrameCapacity] = new RenderedFrame(_lastSequence, target, time, ticks)
             {
-                IntervalTicks = _lastPresents.TryGetValue(target, out var previous) ? time - previous : 0,
+                IntervalTicks = _lastPresents.TryGetValue(target, out var previous) ? time - previous.Time : 0,
+                GcPauseTicks = previous.Time == 0 ? 0 : gcPause - previous.GcPause,
             };
-            _lastPresents[target] = time;
+            _lastPresents[target] = (time, gcPause);
         }
     }
 

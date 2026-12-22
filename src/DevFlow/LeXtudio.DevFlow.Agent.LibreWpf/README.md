@@ -44,7 +44,7 @@ On an OpenAvalon version that publishes WPF's trace events, the agent offers the
 | --- | --- |
 | `GET summary?budget=16.7` | Frames per second, frames over the budget, missed refreshes, average time of each stage, and the stage to blame |
 | `GET frames?after=<sequence>&limit=<n>` | One record per presented frame. Continue with the returned `last` |
-| `POST details` with `{"seconds": 5}`, then `GET details` | What each element cost to measure, arrange and draw. Recording slows the application |
+| `POST details` with `{"seconds": 5}`, then `GET details` | What each element cost to measure, arrange and draw, and `layoutStarts`: which of the application's methods made WPF lay out again. Recording slows the application |
 | `POST details/stop` | Stops that recording early |
 | `GET trace` | Recorded stages and elements as a Chrome trace for [ui.perfetto.dev](https://ui.perfetto.dev) |
 | `GET explain?element=<id>` | Position and scale in device pixels, the properties that decide sharpness, and findings |
