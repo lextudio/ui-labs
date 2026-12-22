@@ -1,0 +1,71 @@
+# ui-labs: building DevFlow
+
+The repository is `lextudio/ui-labs`; older checkouts and links call it `wpf-labs`. DevFlow is the in-process HTTP agent
+that lets a tool see and drive a running desktop application. `README.md` says what it can do and how to use the packages;
+this file says how to build and test it.
+
+## Before the first build
+
+- **Submodule.** `external/maui-labs` (fork `lextudio/maui-labs`) holds DevFlow sources that the projects here compile:
+  the agent's server, the driver, the broker and the Inspector's web page. Without it none of these build:
+  `git submodule update --init external/maui-labs`.
+- **SDK.** `global.json` asks for the .NET 11 SDK. The projects target `net10.0`, so running tests and sample apps also
+  needs the .NET 10 runtime.
+- **Credential.** `OpenAvalon.Sdk` and the `OpenAvalon.*` packages come from lextudio's GitHub Packages (`NuGet.config`).
+  Run `gh auth refresh -h github.com -s read:packages` and give NuGet that credential for the source `openavalon_github`.
+  Only the `LibreWpf` and `LibreWinForms` projects need it. `global.json` pins the version of `OpenAvalon.Sdk`.
+
+## Projects (`src/DevFlow`)
+
+| Project | What it is |
+|---|---|
+| `LeXtudio.DevFlow.Agent.Core` | The server and everything the agents share, including the rendering recorder |
+| `LeXtudio.DevFlow.Agent.LibreWpf`, `.LibreWinForms` | Agents for OpenAvalon WPF and Windows Forms, on every desktop |
+| `LeXtudio.DevFlow.Agent.Wpf`, `.WinForms` | Agents for Microsoft's WPF and Windows Forms; run on Windows only |
+| `LeXtudio.DevFlow.Agent.Uno`, `.MewUI`, `.Jalium`, `.ProGPU` | Agents for the other frameworks |
+| `LeXtudio.DevFlow.Driver`, `.Broker`, `.Inspector`, `.Mcp` | The client library, the process that finds agents, the web page and the MCP server |
+| `*DevFlowTestApp` | One sample application for each framework; the integration tests start them |
+
+The Inspector's web page and its JavaScript tests live in the submodule, in
+`external/maui-labs/src/Cli/Microsoft.Maui.Cli/DevFlow/Inspector/Web` and `external/maui-labs/src/DevFlow/js/test`.
+
+## Build
+
+Build the project you changed; its references follow.
+
+```bash
+dotnet build src/DevFlow/LeXtudio.DevFlow.Agent.LibreWpf/LeXtudio.DevFlow.Agent.LibreWpf.csproj
+dotnet build src/DevFlow/LeXtudio.DevFlow.Mcp/LeXtudio.DevFlow.Mcp.csproj   # with the driver, broker and Inspector
+```
+
+A project that targets `net10.0-windows` compiles on macOS and Linux with `-p:EnableWindowsTargeting=true`. The WPF agent
+sets it itself; the Windows Forms agent does not. `src/labs.slnx` contains such projects, so it does not restore there
+without the property.
+
+## Test
+
+```bash
+dotnet test --project src/DevFlow/LeXtudio.DevFlow.Agent.Core.Tests/LeXtudio.DevFlow.Agent.Core.Tests.csproj -c Release
+(cd external/maui-labs/src/DevFlow/js && node --test test/*.test.mjs)        # the Inspector's page
+```
+
+The Core tests need no window. The tests of an agent start its sample application and need a desktop session; those of
+`Wpf` and `WinForms` need Windows. `LeXtudio.DevFlow.Agent.LibreWpf.Tests` also holds `WpfAgentIntegrationTests`, which
+start the WPF sample and fail outside Windows. `.github/workflows/devflow-linux-input.yml` shows how the Linux input
+tests run under Xvfb.
+
+Where the .NET 10 runtime is not next to the SDK (`dotnet test` then ends with "You must install or update .NET"), build
+the test project and run its assembly with that runtime. `dotnet` must not find this repository's `global.json`, so start
+it from another folder:
+
+```bash
+(cd /tmp && ~/.dotnetup/dotnetup dotnet <repository>/src/DevFlow/<tests>/bin/Release/net10.0/<tests>.dll)
+```
+
+## Packages
+
+A push to `master` that touches `src/DevFlow/**`, the submodule pointer or the workflow makes
+`publish-github-packages.yml` pack and publish a new preview to GitHub Packages, so push only when the user asks for it.
+`pack.ps1` (Windows) packs for the separate nuget.org release.
+
+A change in `external/maui-labs` is a commit in the fork (branch `rebase/upstream-main`), pushed before the pointer here moves.
