@@ -8,6 +8,8 @@
     <PackageId>LeXtudio.LibreWpf.Cli</PackageId>
     <IsPackable>true</IsPackable>
     <PackAsTool>true</PackAsTool>
+    <!-- Run on a newer .NET when the .NET 10 runtime is not installed. -->
+    <RollForward>Major</RollForward>
     <ToolCommandName>dotnet-librewpf</ToolCommandName>
     <Description>CLI and global tool for LeXtudio LibreWPF DevFlow workflows.</Description>
     <PackageTags>librewpf;devflow;cli;tool;automation</PackageTags>

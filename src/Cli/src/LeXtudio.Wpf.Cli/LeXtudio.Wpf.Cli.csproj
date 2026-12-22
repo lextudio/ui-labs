@@ -8,6 +8,8 @@
     <PackageId>LeXtudio.Wpf.Cli</PackageId>
     <IsPackable>true</IsPackable>
     <PackAsTool>true</PackAsTool>
+    <!-- Run on a newer .NET when the .NET 10 runtime is not installed. -->
+    <RollForward>Major</RollForward>
     <ToolCommandName>dotnet-wpflex</ToolCommandName>
     <Description>CLI and global tool for LeXtudio WPF DevFlow workflows.</Description>
     <PackageTags>wpf;devflow;cli;tool;automation</PackageTags>

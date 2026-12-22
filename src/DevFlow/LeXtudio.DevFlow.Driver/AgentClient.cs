@@ -17,7 +17,7 @@ public sealed class AgentClient : IDisposable
     public AgentClient(string host = "localhost", int port = 9223)
     {
         _baseUrl = $"http://{host}:{port}";
-        _http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
+        _http = AgentHttpClient.Create(TimeSpan.FromSeconds(30));
     }
 
     public string BaseUrl => _baseUrl;

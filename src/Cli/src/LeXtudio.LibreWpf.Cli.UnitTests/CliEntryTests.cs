@@ -41,6 +41,20 @@ public class CliEntryTests
         Assert.Equal(0, exitCode);
     }
 
+    [Theory]
+    [InlineData("attach")]
+    [InlineData("detach")]
+    public void DevFlowIos_WithoutDevice_ReturnsOne(string action)
+    {
+        Assert.Equal(1, Program.Main(new[] { "devflow", "ios", action }));
+    }
+
+    [Fact]
+    public void DevFlowIos_DryRun_ReturnsZero()
+    {
+        Assert.Equal(0, Program.Main(new[] { "--dry-run", "devflow", "ios", "attach", "--device", "UDID", "--device-port", "9355" }));
+    }
+
     [Fact]
     public void RunNew_CreatesProjectFiles()
     {

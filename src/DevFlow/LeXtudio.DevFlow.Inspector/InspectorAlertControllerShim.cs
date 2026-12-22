@@ -55,7 +55,7 @@ internal sealed class InspectorAlertController
     {
         try
         {
-            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
+            using var http = LeXtudio.DevFlow.Driver.AgentHttpClient.Create(TimeSpan.FromSeconds(15));
             using var response = await http
                 .GetAsync($"http://{_agentHost}:{_agentPort}/api/v1/alert/detect")
                 .ConfigureAwait(false);
@@ -109,7 +109,7 @@ internal sealed class InspectorAlertController
     {
         try
         {
-            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
+            using var http = LeXtudio.DevFlow.Driver.AgentHttpClient.Create(TimeSpan.FromSeconds(15));
 
             // Serialize before sending rather than using PostAsJsonAsync. JsonContent cannot always
             // precompute its length, so PostAsJsonAsync may fall back to a chunked body, which the agent's

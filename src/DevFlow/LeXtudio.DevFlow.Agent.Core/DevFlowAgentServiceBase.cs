@@ -382,6 +382,7 @@ public abstract partial class DevFlowAgentServiceBase : DevFlowAgentService
 
     private async Task<HttpResponse> HandleStatusAsync(HttpRequest request)
     {
+        var application = await GetApplicationNameAsync().ConfigureAwait(false);
         var status = new Dictionary<string, object?>
         {
             ["name"] = AgentName,
@@ -390,8 +391,33 @@ public abstract partial class DevFlowAgentServiceBase : DevFlowAgentService
             ["version"] = GetType().Assembly.GetName().Version?.ToString() ?? "0.0.0",
             ["running"] = true,
             ["port"] = Port,
-            ["application"] = await GetApplicationNameAsync().ConfigureAwait(false),
+            ["application"] = application,
             ["capabilities"] = GetCapabilities(),
+            // The same facts in the sections of the shared contract. The broker's USB bridge for iOS devices reads
+            // them to name the app and to notice that it was restarted.
+            ["agent"] = new Dictionary<string, object?>
+            {
+                ["name"] = AgentName,
+                ["version"] = AgentVersion,
+                ["framework"] = FrameworkName,
+                ["frameworkId"] = FrameworkName,
+                ["frameworkVersion"] = Environment.Version.ToString(),
+                ["uiFramework"] = UiFrameworkName,
+                ["sessionId"] = _sessionId,
+            },
+            ["device"] = new Dictionary<string, object?>
+            {
+                ["id"] = DeviceIdentifier,
+                ["platform"] = PlatformName,
+            },
+            ["app"] = new Dictionary<string, object?>
+            {
+                ["name"] = application,
+                ["packageId"] = AppPackageId,
+                ["version"] = AppVersionString,
+                ["build"] = AppBuildString,
+                ["processId"] = Environment.ProcessId,
+            },
         };
         return DevFlowJson.Json(status);
     }

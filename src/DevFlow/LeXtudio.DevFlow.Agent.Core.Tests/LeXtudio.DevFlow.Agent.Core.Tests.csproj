@@ -20,6 +20,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\LeXtudio.DevFlow.Agent.Core\LeXtudio.DevFlow.Agent.Core.csproj" />
+    <ProjectReference Include="..\LeXtudio.DevFlow.Broker\LeXtudio.DevFlow.Broker.csproj" />
   </ItemGroup>
 
   <ItemGroup>

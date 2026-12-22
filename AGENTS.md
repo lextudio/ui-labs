@@ -87,6 +87,8 @@ curl $A/ui/actions/click -H 'X-DevFlow-Lease: me' -d '{"x":233,"y":391}'    # pi
 
 - Actions need the lease, which runs out after 10 seconds without one. `fill`, `key`, `back`, `press`, `drag-move` and
   `release` work as well. A tap that opens a modal dialog answers at once.
+- On a physical iPhone the agent listens on the phone only. `dotnet librewpf devflow ios attach --device <udid>
+  --device-port 9355` bridges it over USB and prints the port of the Mac to use instead of 9355.
 - The screenshot is drawn by the app: system bars, the keyboard, system dialogs and native web views are missing. In a
   Debug build a whole screen takes 3 to 5 seconds, in which the app stands still; an element takes half a second. For
   what the screen shows use `adb exec-out screencap -p` or `xcrun simctl io booted screenshot`.

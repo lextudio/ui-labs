@@ -8,6 +8,8 @@
     <PackageId>LeXtudio.Jalium.Cli</PackageId>
     <IsPackable>true</IsPackable>
     <PackAsTool>true</PackAsTool>
+    <!-- Run on a newer .NET when the .NET 10 runtime is not installed. -->
+    <RollForward>Major</RollForward>
     <ToolCommandName>dotnet-jalex</ToolCommandName>
     <Description>CLI for LeXtudio Jalium DevFlow workflows.</Description>
     <PackageTags>jalium;devflow;cli;tool;automation</PackageTags>

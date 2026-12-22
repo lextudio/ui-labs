@@ -1,4 +1,35 @@
-# Sync roadmap: wpf-labs DevFlow with upstream MAUI DevFlow (2026-11-24)
+# Sync roadmap: wpf-labs DevFlow with upstream MAUI DevFlow
+
+## Sync of 2026-12-22
+
+The fork is rebased onto upstream main `51ee0e26` (2026-12-19): 127 commits since `a29273ad`, 28 of them in DevFlow or its
+CLI. The submodule points at `232da6e3`, with six commits of our own on top.
+
+**Arrives through the linked sources:** #953 (an agent whose port is taken listens on another one and says so), #917
+(broker registration through `adb reverse`), the broker half of #1042 (`/api/ios/attach` and `/detach`, the USB bridge),
+#1028 (Inspector page), #800 (options and hooks).
+
+**Added here, because the code is ours:**
+
+| Upstream | Here |
+|---|---|
+| #1005 | The six CLI tools roll forward to a newer .NET when the .NET 10 runtime is missing. |
+| #1042 | `dotnet librewpf devflow ios attach\|detach`. Of our agents only the LibreWpf one runs on iOS. |
+| #1042 | `AgentClient`, the Inspector's alert calls and the LibreWpf CLI do not follow redirects (`AgentHttpClient`). The CLIs that cannot attach a device are unchanged. |
+| contract | `agent/status` also has the `agent`, `device` and `app` sections. The USB bridge reads the app's name and process from them. The flat keys stay. |
+
+**Does not apply:** #934 (our MCP server has no generic host), #1024, #1022 and #993 (Blazor CDP bridge), #918 (Android device
+list of the MAUI CLI), #998 (Driver files we do not link), and #916, #924, #935, #936, #952 and #1007 (MAUI only).
+
+**Open:**
+
+- `ios attach` is tested against a socket in place of the USB connection, not with a real device.
+- Our agents do not register with the broker, so `broker list` and the MCP server's lookup find only bridged devices. An
+  agent that moved to another port says so only on its console.
+- Where the Mac's own name does not resolve, a new broker needs over 5 seconds, longer than upstream's client waits.
+  `BrokerStarter` waits longer for the LibreWpf CLI. The other CLIs report a failure although the broker comes up.
+
+# Sync of 2026-11-24
 
 Goals: (1) take the important upstream changes, (2) shrink our own code, (3) fix what is broken (macOS screenshot, NativeAOT).
 

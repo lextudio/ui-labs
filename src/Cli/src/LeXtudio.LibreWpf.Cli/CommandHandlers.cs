@@ -8,6 +8,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 using System.Threading;
+using LeXtudio.DevFlow.Broker;
 using LeXtudio.DevFlow.Driver;
 using LeXtudio.DevFlow.Mcp;
 using Microsoft.Extensions.Logging;
@@ -136,7 +137,7 @@ namespace LeXtudio.LibreWpf.Cli
         {
             if (tokens.Count == 0)
             {
-                return WriteResult("devflow", "Usage: dotnet librewpf devflow <status|screenshot|tap|webview|extensions|inspector|broker|network|ui|alert>|mcp [options]", options);
+                return WriteResult("devflow", "Usage: dotnet librewpf devflow <status|screenshot|tap|webview|extensions|inspector|broker|ios|network|ui|alert>|mcp [options]", options);
             }
 
             var subcommand = tokens.Dequeue().ToLowerInvariant();
@@ -149,13 +150,14 @@ namespace LeXtudio.LibreWpf.Cli
                 "extensions" => RunDevFlowExtensions(tokens, options),
                 "inspector" => RunDevFlowInspector(tokens, options),
                 "broker" => RunDevFlowBroker(tokens, options),
+                "ios" => RunDevFlowIos(tokens, options),
                 "network" => RunDevFlowNetwork(tokens, options),
                 "ui" => RunDevFlowUi(tokens, options),
                 "alert" => RunDevFlowAlert(tokens, options),
                 "mcp" => RunDevFlowMcp(tokens, options),
-                "help" => WriteResult("devflow", "Usage: dotnet librewpf devflow <status|screenshot|tap|webview|extensions|inspector|broker|network|ui|alert>|mcp [options]", options),
-                "--help" => WriteResult("devflow", "Usage: dotnet librewpf devflow <status|screenshot|tap|webview|extensions|inspector|broker|network|ui|alert>|mcp [options]", options),
-                "-h" => WriteResult("devflow", "Usage: dotnet librewpf devflow <status|screenshot|tap|webview|extensions|inspector|broker|network|ui|alert>|mcp [options]", options),
+                "help" => WriteResult("devflow", "Usage: dotnet librewpf devflow <status|screenshot|tap|webview|extensions|inspector|broker|ios|network|ui|alert>|mcp [options]", options),
+                "--help" => WriteResult("devflow", "Usage: dotnet librewpf devflow <status|screenshot|tap|webview|extensions|inspector|broker|ios|network|ui|alert>|mcp [options]", options),
+                "-h" => WriteResult("devflow", "Usage: dotnet librewpf devflow <status|screenshot|tap|webview|extensions|inspector|broker|ios|network|ui|alert>|mcp [options]", options),
                 _ => UnknownDevFlowSubcommand(subcommand)
             };
         }
@@ -205,7 +207,7 @@ namespace LeXtudio.LibreWpf.Cli
                 return 0;
             }
 
-            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
+            using var http = AgentHttpClient.Create(TimeSpan.FromSeconds(30));
             var url = new Uri($"http://{host}:{port}/api/v1/ui/screenshot");
             try
             {
@@ -528,7 +530,7 @@ namespace LeXtudio.LibreWpf.Cli
                 return 0;
             }
 
-            var port = BrokerClient.EnsureBrokerRunningAsync().GetAwaiter().GetResult();
+            var port = BrokerStarter.EnsureRunningAsync().GetAwaiter().GetResult();
             return port.HasValue
                 ? WriteResult("devflow", $"Broker running on port {port.Value}", options)
                 : WriteResult("devflow", "Failed to start broker. Run with --foreground for diagnostics.", options);
@@ -545,7 +547,7 @@ namespace LeXtudio.LibreWpf.Cli
             var port = BrokerClient.ReadBrokerPortPublic() ?? BrokerServer.DefaultPort;
             try
             {
-                using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(2) };
+                using var http = AgentHttpClient.Create(TimeSpan.FromSeconds(2));
                 var response = http.GetStringAsync($"http://localhost:{port}/api/health").GetAwaiter().GetResult();
                 using var doc = JsonDocument.Parse(response);
                 var agents = doc.RootElement.GetProperty("agents").GetInt32();
@@ -568,6 +570,41 @@ namespace LeXtudio.LibreWpf.Cli
             return 0;
         }
 
+        /// <summary>Connects the agent of an app on a physical iOS device to the broker, over USB.</summary>
+        private static int RunDevFlowIos(Queue<string> tokens, OutputOptions options)
+        {
+            const string usage = "Usage: dotnet librewpf devflow ios <attach|detach> --device <udid> [--device-port <port>] [--project <csproj>] [--tfm <tfm>]";
+            var action = tokens.Count > 0 ? tokens.Dequeue().ToLowerInvariant() : null;
+            string? device = null, project = null, tfm = null;
+            var devicePort = 9223;
+            while (tokens.Count > 0)
+            {
+                var token = tokens.Dequeue();
+                if (token == "--device" && tokens.Count > 0) { device = tokens.Dequeue(); continue; }
+                if (token == "--device-port" && tokens.Count > 0 && int.TryParse(tokens.Dequeue(), out var parsedPort)) { devicePort = parsedPort; continue; }
+                if (token == "--project" && tokens.Count > 0) { project = tokens.Dequeue(); continue; }
+                if (token == "--tfm" && tokens.Count > 0) { tfm = tokens.Dequeue(); continue; }
+
+                WriteResult("devflow", $"Invalid option: {token}. {usage}", options);
+                return 1;
+            }
+
+            if (action is not ("attach" or "detach") || string.IsNullOrWhiteSpace(device))
+            {
+                WriteResult("devflow", usage, options);
+                return 1;
+            }
+
+            if (options.DryRun)
+                return WriteResult("devflow", $"[dry-run] {action} iOS device {device}", options);
+
+            var (success, message) = (action == "attach"
+                ? IosDevices.AttachAsync(device, devicePort, project, tfm)
+                : IosDevices.DetachAsync(device)).GetAwaiter().GetResult();
+            WriteResult("devflow", message, options);
+            return success ? 0 : 1;
+        }
+
         private static int RunDevFlowNetwork(Queue<string> tokens, OutputOptions options)
         {
             if (tokens.Count == 0)
@@ -588,7 +625,7 @@ namespace LeXtudio.LibreWpf.Cli
             ParseDevFlowOptions(tokens, out var host, out var port, out _);
             try
             {
-                using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
+                using var http = AgentHttpClient.Create(TimeSpan.FromSeconds(10));
                 var response = http.GetStringAsync($"http://{host}:{port}/api/v1/network/requests").GetAwaiter().GetResult();
                 Console.WriteLine(JsonSerializer.Serialize(JsonDocument.Parse(response).RootElement, new JsonSerializerOptions { WriteIndented = true }));
                 return 0;
@@ -617,7 +654,7 @@ namespace LeXtudio.LibreWpf.Cli
 
             try
             {
-                using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
+                using var http = AgentHttpClient.Create(TimeSpan.FromSeconds(10));
                 var response = http.GetStringAsync($"http://{host}:{port}/api/v1/network/requests/{Uri.EscapeDataString(id)}").GetAwaiter().GetResult();
                 Console.WriteLine(JsonSerializer.Serialize(JsonDocument.Parse(response).RootElement, new JsonSerializerOptions { WriteIndented = true }));
                 return 0;
@@ -633,7 +670,7 @@ namespace LeXtudio.LibreWpf.Cli
             ParseDevFlowOptions(tokens, out var host, out var port, out _);
             try
             {
-                using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
+                using var http = AgentHttpClient.Create(TimeSpan.FromSeconds(10));
                 using var response = DevFlowMutation.Delete(http, $"http://{host}:{port}/api/v1/network/requests");
                 return WriteResult("devflow", response.IsSuccessStatusCode ? "Network log cleared." : "Failed to clear network log.", options);
             }
@@ -676,7 +713,7 @@ namespace LeXtudio.LibreWpf.Cli
 
             try
             {
-                using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
+                using var http = AgentHttpClient.Create(TimeSpan.FromSeconds(10));
                 var response = http.GetStringAsync($"http://{host}:{port}/api/v1/ui/query-selector?selector={Uri.EscapeDataString(selector)}").GetAwaiter().GetResult();
                 Console.WriteLine(JsonSerializer.Serialize(JsonDocument.Parse(response).RootElement, new JsonSerializerOptions { WriteIndented = true }));
                 return 0;
@@ -707,7 +744,7 @@ namespace LeXtudio.LibreWpf.Cli
 
             try
             {
-                using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
+                using var http = AgentHttpClient.Create(TimeSpan.FromSeconds(10));
                 var response = http.GetStringAsync($"http://{host}:{port}/api/v1/ui/hit-test?x={x}&y={y}").GetAwaiter().GetResult();
                 Console.WriteLine(JsonSerializer.Serialize(JsonDocument.Parse(response).RootElement, new JsonSerializerOptions { WriteIndented = true }));
                 return 0;
@@ -744,7 +781,7 @@ namespace LeXtudio.LibreWpf.Cli
 
             try
             {
-                using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
+                using var http = AgentHttpClient.Create(TimeSpan.FromSeconds(10));
                 var payload = JsonSerializer.Serialize(new { selector, exists, count, textEquals, textContains },
                     new JsonSerializerOptions { DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull });
                 using var content = new StringContent(payload, System.Text.Encoding.UTF8, "application/json");
@@ -778,7 +815,7 @@ namespace LeXtudio.LibreWpf.Cli
             ParseDevFlowOptions(tokens, out var host, out var port, out _);
             try
             {
-                using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
+                using var http = AgentHttpClient.Create(TimeSpan.FromSeconds(10));
                 var response = http.GetStringAsync($"http://{host}:{port}/api/v1/alert/detect").GetAwaiter().GetResult();
                 Console.WriteLine(JsonSerializer.Serialize(JsonDocument.Parse(response).RootElement, new JsonSerializerOptions { WriteIndented = true }));
                 return 0;
@@ -804,7 +841,7 @@ namespace LeXtudio.LibreWpf.Cli
 
             try
             {
-                using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
+                using var http = AgentHttpClient.Create(TimeSpan.FromSeconds(10));
                 var payload = JsonSerializer.Serialize(new { buttonLabel },
                     new JsonSerializerOptions { DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull });
                 using var content = new StringContent(payload, System.Text.Encoding.UTF8, "application/json");

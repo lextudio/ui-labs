@@ -33,7 +33,7 @@ Core commands:
 - `env`
 - `commands` — list available commands in machine-readable JSON form
 - `batch` — execute newline-delimited JSON command batches from stdin
-- `devflow` (`status`, `screenshot`, `tap`, `webview`, `extensions`, `inspector`, `broker`, `network`, `ui`, `alert`)
+- `devflow` (`status`, `screenshot`, `tap`, `webview`, `extensions`, `inspector`, `broker`, `ios`, `network`, `ui`, `alert`)
 
 ## 3. Scaffold a new LibreWPF app
 
@@ -145,6 +145,16 @@ dotnet librewpf devflow broker start
 dotnet librewpf devflow broker status
 dotnet librewpf devflow broker list
 dotnet librewpf devflow broker stop
+```
+
+Connect an app on a physical iPhone or iPad (macOS, device connected over USB). The agent listens on the device itself,
+so the broker bridges a port of the Mac to it. Use that port, which `attach` and `broker list` show, as `--port`:
+
+```bash
+xcrun xctrace list devices                                   # the UDID is in parentheses
+dotnet librewpf devflow ios attach --device <udid>           # --device-port if the agent does not use 9223
+dotnet librewpf devflow broker list
+dotnet librewpf devflow ios detach --device <udid>
 ```
 
 Inspect HTTP traffic captured from apps that construct their `HttpClient` via `DevFlowHttp.CreateClient()`:
