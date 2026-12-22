@@ -1,0 +1,6 @@
+<Project>
+  <!-- These projects follow the MAUI version of the submodule, not the central versions in src/. -->
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
+  </PropertyGroup>
+</Project>

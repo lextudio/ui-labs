@@ -53,5 +53,11 @@
     <Compile Include="..\..\..\external\maui-labs\src\Cli\Microsoft.Maui.Cli\DevFlow\Broker\BrokerFlowCoordinator.cs">
       <Link>Upstream\BrokerFlowCoordinator.cs</Link>
     </Compile>
+    <Compile Include="..\..\..\external\maui-labs\src\Cli\Microsoft.Maui.Cli\DevFlow\Apple\IosDeviceBridge.cs">
+      <Link>Upstream\IosDeviceBridge.cs</Link>
+    </Compile>
+    <Compile Include="..\..\..\external\maui-labs\src\Cli\Microsoft.Maui.Cli\DevFlow\Apple\UsbMux.cs">
+      <Link>Upstream\UsbMux.cs</Link>
+    </Compile>
   </ItemGroup>
 </Project>

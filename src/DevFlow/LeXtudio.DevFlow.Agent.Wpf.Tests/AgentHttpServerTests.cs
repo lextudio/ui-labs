@@ -23,7 +23,7 @@ public class AgentHttpServerTests
             port = server.Port
         })));
 
-        server.Start();
+        server.Start(fallbackToFreePort: true);
         try
         {
             Assert.True(server.IsRunning);

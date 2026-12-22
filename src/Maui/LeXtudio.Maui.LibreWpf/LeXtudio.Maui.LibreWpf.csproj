@@ -1,0 +1,15 @@
+<Project Sdk="OpenAvalon.Sdk/12.0.0-preview.199">
+  <!-- The WPF backend of dotnet/maui-labs, compiled unchanged against OpenAvalon instead of Microsoft's WPF. -->
+  <PropertyGroup>
+    <RootNamespace>Microsoft.Maui.Platforms.Windows.WPF</RootNamespace>
+    <!-- The shared handlers select their WPF code with this symbol. -->
+    <DefineConstants>$(DefineConstants);WINDOWS</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Maui.Controls" Version="$(MauiVersion)" />
+    <!-- BlazorWebView needs Microsoft.AspNetCore.Components.WebView.Wpf, which is built on Microsoft's WebView2. -->
+    <Compile Include="$(MauiWpfRoot)src/Windows.WPF/**/*.cs"
+             Exclude="$(MauiWpfRoot)src/Windows.WPF/obj/**;$(MauiWpfRoot)src/Windows.WPF/bin/**;$(MauiWpfRoot)src/Windows.WPF/**/*Blazor*.cs"
+             LinkBase="Upstream" />
+  </ItemGroup>
+</Project>

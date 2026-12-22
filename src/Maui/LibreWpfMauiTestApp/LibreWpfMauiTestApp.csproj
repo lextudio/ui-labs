@@ -1,0 +1,31 @@
+<Project Sdk="OpenAvalon.Sdk/12.0.0-preview.199">
+  <!-- The control gallery of the upstream WPF backend, running on OpenAvalon. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <RootNamespace>Microsoft.Maui.Platforms.Windows.WPF.Sample</RootNamespace>
+    <StartupObject>Microsoft.Maui.Platforms.Windows.WPF.Sample.Program</StartupObject>
+    <EnableDefaultMauiItems>false</EnableDefaultMauiItems>
+    <!-- The backend's targets only recognise net11.0-windows. -->
+    <_WpfUseMaui11ResourcePipeline>true</_WpfUseMaui11ResourcePipeline>
+    <SampleRoot>$(MauiWpfRoot)samples/Windows.WPF.Sample/</SampleRoot>
+  </PropertyGroup>
+  <Import Project="$(MauiWpfRoot)src/Windows.WPF/buildTransitive/Microsoft.Maui.Platforms.Windows.WPF.props" />
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Maui.Controls" Version="$(MauiVersion)" />
+    <ProjectReference Include="../LeXtudio.Maui.LibreWpf/LeXtudio.Maui.LibreWpf.csproj" />
+    <ProjectReference Include="../LeXtudio.Maui.LibreWpf.Essentials/LeXtudio.Maui.LibreWpf.Essentials.csproj" />
+    <Compile Include="$(SampleRoot)**/*.cs"
+             Exclude="$(SampleRoot)obj/**;$(SampleRoot)bin/**;$(SampleRoot)TestScenarios/**;$(SampleRoot)MauiProgram.cs;$(SampleRoot)AssemblyInfo.cs;$(SampleRoot)Pages/BlazorPage.cs"
+             LinkBase="Upstream" />
+    <MauiXaml Include="$(SampleRoot)Pages/*.xaml" Link="Pages/%(Filename)%(Extension)" />
+  </ItemGroup>
+  <!-- The resources of the upstream sample, through MAUI's own pipeline: Resizetizer turns the SVG files into PNG. -->
+  <ItemGroup>
+    <MauiFont Include="$(SampleRoot)Resources/Fonts/*" />
+    <MauiImage Include="$(SampleRoot)Resources/Images/*" Exclude="$(SampleRoot)Resources/Images/dotnet_bot.png" />
+    <MauiIcon Include="$(SampleRoot)Resources/AppIcon/appicon.svg" />
+    <MauiAsset Include="$(SampleRoot)Resources/Raw/**/*" LogicalName="%(RecursiveDir)%(Filename)%(Extension)" />
+    <MauiSplashScreen Include="$(SampleRoot)Resources/Images/dotnet_bot.svg" Color="#512BD4" />
+  </ItemGroup>
+  <Import Project="$(MauiWpfRoot)src/Windows.WPF/buildTransitive/Microsoft.Maui.Platforms.Windows.WPF.targets" />
+</Project>

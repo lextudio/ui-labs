@@ -1,0 +1,13 @@
+<Project Sdk="OpenAvalon.Sdk/12.0.0-preview.199">
+  <PropertyGroup>
+    <RootNamespace>Microsoft.Maui.Platforms.Windows.WPF.Essentials</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Maui.Essentials" Version="$(MauiVersion)" />
+    <ProjectReference Include="../LeXtudio.Maui.LibreWpf/LeXtudio.Maui.LibreWpf.csproj" />
+    <!-- Excluded: WinRT (app actions, geolocation) and kernel32 (battery). Compat/ reports them as unsupported. -->
+    <Compile Include="$(MauiWpfRoot)src/Windows.WPF.Essentials/*.cs"
+             Exclude="$(MauiWpfRoot)src/Windows.WPF.Essentials/WPFAppActions.cs;$(MauiWpfRoot)src/Windows.WPF.Essentials/WPFGeolocation.cs;$(MauiWpfRoot)src/Windows.WPF.Essentials/WPFBattery.cs"
+             LinkBase="Upstream" />
+  </ItemGroup>
+</Project>

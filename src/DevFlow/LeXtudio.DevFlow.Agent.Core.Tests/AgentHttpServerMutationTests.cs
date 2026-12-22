@@ -14,7 +14,7 @@ public class AgentHttpServerMutationTests
 {
     private static async Task<(HttpStatusCode Second, int Calls, string Body)> RunTwoMutationsAsync(bool serialize)
     {
-        using var server = new AgentHttpServer(0)
+        using var server = new AgentHttpServer(AgentTestHarness.GetFreePort())
         {
             MutationAdmissionTimeout = TimeSpan.FromMilliseconds(250),
             SerializeMutations = serialize,

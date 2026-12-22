@@ -1,0 +1,14 @@
+<Project>
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>preview</LangVersion>
+    <IsPackable>false</IsPackable>
+    <!-- Upstream handlers implement deprecated MAUI types (ListView, Frame), and MAUI's platform annotations do not know this backend. -->
+    <NoWarn>$(NoWarn);CS0612;CS0618;CA1416</NoWarn>
+    <MauiVersion>11.0.10</MauiVersion>
+    <MauiWpfRoot>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)../../external/maui-labs/platforms/Windows.WPF'))</MauiWpfRoot>
+  </PropertyGroup>
+</Project>
