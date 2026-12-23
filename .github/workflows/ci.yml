@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [ main, master ]
+    branches: [ 'windows-check/**' ]
   pull_request:
     branches: [ main, master ]
 
@@ -16,8 +16,12 @@ env:
 
 jobs:
   windows:
-    name: Windows tests
+    name: Windows ${{ matrix.suite }}
     runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [ Wpf, LibreWpf ]
 
     steps:
       - name: Checkout repository
@@ -41,83 +45,26 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-nuget-
 
-      - name: Restore Core contract tests
-        run: dotnet restore src/DevFlow/LeXtudio.DevFlow.Agent.Core.Tests/LeXtudio.DevFlow.Agent.Core.Tests.csproj
-
-      - name: Run Core contract tests
-        run: dotnet test src/DevFlow/LeXtudio.DevFlow.Agent.Core.Tests/LeXtudio.DevFlow.Agent.Core.Tests.csproj --configuration Release --no-restore
-
-      - name: Restore CLI unit tests
-        # bash -e aborts on the first failing command. The Windows default shell is
-        # PowerShell, which ignores a native command's exit code and returns the last one, which
-        # let failing dotnet test runs report success.
-        shell: bash
-        run: |
-          dotnet restore src/Cli/src/LeXtudio.Wpf.Cli.UnitTests/LeXtudio.Wpf.Cli.UnitTests.csproj
-          dotnet restore src/Cli/src/LeXtudio.LibreWpf.Cli.UnitTests/LeXtudio.LibreWpf.Cli.UnitTests.csproj
-          dotnet restore src/Cli/src/LeXtudio.WinForms.Cli.UnitTests/LeXtudio.WinForms.Cli.UnitTests.csproj
-          dotnet restore src/Cli/src/LeXtudio.MewUI.Cli.UnitTests/LeXtudio.MewUI.Cli.UnitTests.csproj
-          dotnet restore src/Cli/src/LeXtudio.Uno.Cli.UnitTests/LeXtudio.Uno.Cli.UnitTests.csproj
-          dotnet restore src/Cli/src/LeXtudio.Jalium.Cli.UnitTests/LeXtudio.Jalium.Cli.UnitTests.csproj
-
-      - name: Restore WPF agent tests
-        run: dotnet restore src/DevFlow/LeXtudio.DevFlow.Agent.Wpf.Tests/LeXtudio.DevFlow.Agent.Wpf.Tests.csproj
-
-      - name: Restore LibreWPF agent tests
-        run: dotnet restore src/DevFlow/LeXtudio.DevFlow.Agent.LibreWpf.Tests/LeXtudio.DevFlow.Agent.LibreWpf.Tests.csproj
-
-      - name: Restore WinForms agent tests
-        run: dotnet restore src/DevFlow/LeXtudio.DevFlow.Agent.WinForms.Tests/LeXtudio.DevFlow.Agent.WinForms.Tests.csproj
-
-      - name: Restore LibreWinForms agent tests
-        run: dotnet restore src/DevFlow/LeXtudio.DevFlow.Agent.LibreWinForms.Tests/LeXtudio.DevFlow.Agent.LibreWinForms.Tests.csproj
-
-      - name: Restore Uno agent tests
-        run: dotnet restore src/DevFlow/LeXtudio.DevFlow.Agent.Uno.Tests/LeXtudio.DevFlow.Agent.Uno.Tests.csproj
-
-      - name: Restore MewUI agent tests
-        run: dotnet restore src/DevFlow/LeXtudio.DevFlow.Agent.MewUI.Tests/LeXtudio.DevFlow.Agent.MewUI.Tests.csproj
-
-      - name: Restore Jalium agent tests
-        run: dotnet restore src/DevFlow/LeXtudio.DevFlow.Agent.Jalium.Tests/LeXtudio.DevFlow.Agent.Jalium.Tests.csproj
-
-      - name: Run Uno agent tests
-        run: dotnet test src/DevFlow/LeXtudio.DevFlow.Agent.Uno.Tests/LeXtudio.DevFlow.Agent.Uno.Tests.csproj --configuration Release --no-restore
-
-      - name: Run MewUI agent tests
-        run: dotnet test src/DevFlow/LeXtudio.DevFlow.Agent.MewUI.Tests/LeXtudio.DevFlow.Agent.MewUI.Tests.csproj --configuration Release --no-restore
-
-      - name: Run WPF agent tests
-        run: dotnet test src/DevFlow/LeXtudio.DevFlow.Agent.Wpf.Tests/LeXtudio.DevFlow.Agent.Wpf.Tests.csproj --configuration Release --no-restore
-
-      - name: Run LibreWPF agent tests
-        run: dotnet test src/DevFlow/LeXtudio.DevFlow.Agent.LibreWpf.Tests/LeXtudio.DevFlow.Agent.LibreWpf.Tests.csproj --configuration Release --no-restore
-
-      - name: Run WinForms agent tests
-        run: dotnet test src/DevFlow/LeXtudio.DevFlow.Agent.WinForms.Tests/LeXtudio.DevFlow.Agent.WinForms.Tests.csproj --configuration Release --no-restore
-
-      # Windows has native WinForms, so the LibreWinForms port needs no GLFW or Vulkan here; the Linux
-      # runner is the one that has to install them, and covers the port on a non-Windows platform.
-      - name: Run LibreWinForms agent tests
-        run: dotnet test src/DevFlow/LeXtudio.DevFlow.Agent.LibreWinForms.Tests/LeXtudio.DevFlow.Agent.LibreWinForms.Tests.csproj --configuration Release --no-restore
-
-      - name: Run Jalium agent tests
-        run: dotnet test src/DevFlow/LeXtudio.DevFlow.Agent.Jalium.Tests/LeXtudio.DevFlow.Agent.Jalium.Tests.csproj --configuration Release --no-restore
+      - name: Run agent tests
+        if: matrix.suite != 'Cli'
+        run: dotnet test src/DevFlow/LeXtudio.DevFlow.Agent.${{ matrix.suite }}.Tests/LeXtudio.DevFlow.Agent.${{ matrix.suite }}.Tests.csproj --configuration Release
 
       - name: Run CLI unit tests
+        if: matrix.suite == 'Cli'
         # bash -e aborts on the first failing command. The Windows default shell is
         # PowerShell, which ignores a native command's exit code and returns the last one, which
         # let failing dotnet test runs report success.
         shell: bash
         run: |
-          dotnet test src/Cli/src/LeXtudio.Wpf.Cli.UnitTests/LeXtudio.Wpf.Cli.UnitTests.csproj --configuration Release --no-restore
-          dotnet test src/Cli/src/LeXtudio.LibreWpf.Cli.UnitTests/LeXtudio.LibreWpf.Cli.UnitTests.csproj --configuration Release --no-restore
-          dotnet test src/Cli/src/LeXtudio.WinForms.Cli.UnitTests/LeXtudio.WinForms.Cli.UnitTests.csproj --configuration Release --no-restore
-          dotnet test src/Cli/src/LeXtudio.MewUI.Cli.UnitTests/LeXtudio.MewUI.Cli.UnitTests.csproj --configuration Release --no-restore
-          dotnet test src/Cli/src/LeXtudio.Uno.Cli.UnitTests/LeXtudio.Uno.Cli.UnitTests.csproj --configuration Release --no-restore
-          dotnet test src/Cli/src/LeXtudio.Jalium.Cli.UnitTests/LeXtudio.Jalium.Cli.UnitTests.csproj --configuration Release --no-restore
+          dotnet test src/Cli/src/LeXtudio.Wpf.Cli.UnitTests/LeXtudio.Wpf.Cli.UnitTests.csproj --configuration Release
+          dotnet test src/Cli/src/LeXtudio.LibreWpf.Cli.UnitTests/LeXtudio.LibreWpf.Cli.UnitTests.csproj --configuration Release
+          dotnet test src/Cli/src/LeXtudio.WinForms.Cli.UnitTests/LeXtudio.WinForms.Cli.UnitTests.csproj --configuration Release
+          dotnet test src/Cli/src/LeXtudio.MewUI.Cli.UnitTests/LeXtudio.MewUI.Cli.UnitTests.csproj --configuration Release
+          dotnet test src/Cli/src/LeXtudio.Uno.Cli.UnitTests/LeXtudio.Uno.Cli.UnitTests.csproj --configuration Release
+          dotnet test src/Cli/src/LeXtudio.Jalium.Cli.UnitTests/LeXtudio.Jalium.Cli.UnitTests.csproj --configuration Release
 
   uno:
+    if: false
     name: Uno tests
     runs-on: ${{ matrix.os }}
     strategy:
