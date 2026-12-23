@@ -565,7 +565,7 @@ public sealed class UnoAgentService : DevFlowAgentServiceBase
 
     protected override Task<object?> TryFillResponseAsync(string elementId, string text)
     {
-        return InvokeOnUiThreadAsync<object?>(() =>
+        return WindowsNativeActions.WhenHandledAsync(InvokeOnUiThreadAsync<object?>(() =>
         {
             var target = _treeWalker.FindElementObjectById(elementId);
             if (target == null)
@@ -583,7 +583,7 @@ public sealed class UnoAgentService : DevFlowAgentServiceBase
                         ? CreateSuccessResult(SimulationModes.PropertyMutation, elementId, text: text)
                         : null;
                 });
-        });
+        }), InvokeOnUiThreadAsync);
     }
 
     protected override Task<bool> TryClearAsync(string elementId)
@@ -684,7 +684,7 @@ public sealed class UnoAgentService : DevFlowAgentServiceBase
 
     protected override Task<object?> TryKeyAsync(string? elementId, string? key, string? text)
     {
-        return InvokeOnUiThreadAsync<object?>(() =>
+        return WindowsNativeActions.WhenHandledAsync(InvokeOnUiThreadAsync<object?>(() =>
         {
             var keyValue = key ?? text ?? string.Empty;
             var normalized = keyValue.Trim().ToLowerInvariant();
@@ -723,7 +723,7 @@ public sealed class UnoAgentService : DevFlowAgentServiceBase
             }
 
             return null;
-        });
+        }), InvokeOnUiThreadAsync);
     }
 
     protected override Task<bool> TryBackAsync()
@@ -2347,7 +2347,9 @@ public sealed class UnoAgentService : DevFlowAgentServiceBase
         if (hwnd == IntPtr.Zero)
             return false;
 
-        WindowsNativeInput.TryBringToForeground(hwnd);
+        // The keys go to whichever window is in front.
+        if (!WindowsNativeInput.TryBringToForeground(hwnd))
+            return false;
         return TryNativeAction(element, resolver => WindowsNativeActions.TryTextInput(resolver, text, replace));
     }
 
@@ -2376,7 +2378,9 @@ public sealed class UnoAgentService : DevFlowAgentServiceBase
         if (hwnd == IntPtr.Zero)
             return false;
 
-        WindowsNativeInput.TryBringToForeground(hwnd);
+        // The keys go to whichever window is in front.
+        if (!WindowsNativeInput.TryBringToForeground(hwnd))
+            return false;
         return TryNativeAction(element, resolver => WindowsNativeActions.TryKeyInput(resolver, normalizedKey, insertText));
     }
 

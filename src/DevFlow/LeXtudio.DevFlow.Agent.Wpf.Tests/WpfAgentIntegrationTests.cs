@@ -104,6 +104,76 @@ public class WpfAgentIntegrationTests
         Assert.Contains("Button clicked at", afterDoc.RootElement.GetProperty("text").GetString(), StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// Windows only: actions on a window and on the UI thread, a click in separate steps with the real mouse, and real keys.
+    /// </summary>
+    [Fact]
+    public async Task WindowActionsAndNativeInput_ReachTheWindow()
+    {
+        if (!OperatingSystem.IsWindows())
+            return;
+
+        var port = GetFreePort();
+        await using var host = await StartWpfAgentHostAsync(port);
+
+        using var client = new HttpClient { BaseAddress = new Uri($"http://localhost:{port}") };
+        await PollAgentStatusAsync(client, TimeSpan.FromSeconds(30));
+
+        Assert.Equal("WPF DevFlow Test App", await InvokeAsync(client, "wpf.main-window-title"));
+        Assert.Equal("True", await InvokeAsync(client, "wpf.bring-to-front"));
+
+        var point = (await InvokeAsync(client, "wpf.button-point")).Split(';')
+            .Select(part => double.Parse(part, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+        Assert.DoesNotContain("Button clicked at", await ReadTextAsync(client, "ResponseText"), StringComparison.Ordinal);
+        foreach (var step in new[] { "move", "press", "drag-move", "release" })
+        {
+            var element = await PostAsync(client, step, new { x = point[0], y = point[1], global = true });
+            Assert.True(element.GetProperty("ok").GetBoolean(), $"{step}: {element}");
+        }
+        for (var i = 0; i < 20 && !(await ReadTextAsync(client, "ResponseText")).Contains("Button clicked at", StringComparison.Ordinal); i++)
+            await Task.Delay(100, TestContext.Current.CancellationToken);
+        Assert.Contains("Button clicked at", await ReadTextAsync(client, "ResponseText"), StringComparison.Ordinal);
+
+        var middle = await PostAsync(client, "press", new { x = point[0], y = point[1], global = true, button = "middle" });
+        Assert.False(middle.GetProperty("ok").GetBoolean());
+
+        var fill = await PostAsync(client, "fill", new { id = "InputBox", text = "typed" });
+        Assert.Equal("native", fill.GetProperty("simulationMode").GetString());
+        Assert.Equal("typed", await ReadTextAsync(client, "InputBox"));
+
+        var key = await PostAsync(client, "key", new { elementId = "InputBox", key = "backspace" });
+        Assert.Equal("native", key.GetProperty("simulationMode").GetString());
+        Assert.Equal(4, (await ReadTextAsync(client, "InputBox")).Length);
+    }
+
+    private static async Task<string> InvokeAsync(HttpClient client, string action)
+    {
+        var answer = await PostAsync(client, "/api/v1/invoke/actions/" + action, new { args = Array.Empty<object>() });
+        return answer.GetProperty("returnValue").GetString() ?? "";
+    }
+
+    private static async Task<string> ReadTextAsync(HttpClient client, string id)
+    {
+        using var response = await client.GetAsync("/api/v1/ui/elements/" + id);
+        response.EnsureSuccessStatusCode();
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStreamAsync());
+        return document.RootElement.TryGetProperty("text", out var text) ? text.GetString() ?? "" : "";
+    }
+
+    private static async Task<JsonElement> PostAsync(HttpClient client, string path, object body)
+    {
+        using var response = await LeXtudio.DevFlow.Driver.DevFlowMutation.SendAsync(
+            client,
+            HttpMethod.Post,
+            path.StartsWith('/') ? path : "/api/v1/ui/actions/" + path,
+            new StringContent(JsonSerializer.Serialize(body), System.Text.Encoding.UTF8, "application/json"),
+            TestContext.Current.CancellationToken);
+        var content = await response.Content.ReadAsStringAsync();
+        Assert.True(response.IsSuccessStatusCode, $"{path}: {(int)response.StatusCode} {content}");
+        using var document = JsonDocument.Parse(content);
+        return document.RootElement.Clone();
+    }
+
     private static async Task<JsonElement> PollAgentStatusAsync(HttpClient client, TimeSpan timeout)
     {
         var deadline = DateTime.UtcNow + timeout;
