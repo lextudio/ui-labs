@@ -275,6 +275,14 @@ public sealed class MewUIAgentService : DevFlowAgentServiceBase
         return Task.FromResult(result);
     }
 
+    private static Task<bool> OnUIThread(Func<bool> check)
+    {
+        var answer = true;
+        if (Application.IsRunning && Application.Current is { } app)
+            InvokeOnUiThread(app, () => answer = check());
+        return Task.FromResult(answer);
+    }
+
     protected override Task<object?> TryFillResponseAsync(string elementId, string text)
     {
         if (!Application.IsRunning)
@@ -292,10 +300,10 @@ public sealed class MewUIAgentService : DevFlowAgentServiceBase
                 return;
 
             result = ActionSimulationExecutor.Execute(
-                () => WindowsNativeActions.TryTextInput(target, TryGetWindowsScreenPoint, text, replace: true) ? CreateSuccessResult(SimulationModes.Native, elementId, text: text) : null,
+                () => WindowsNativeActions.TryTextInput(target, TryGetWindowsScreenPoint, text, replace: true, _ => CanAppReceiveNativeInput()) ? CreateSuccessResult(SimulationModes.Native, elementId, text: text) : null,
                 () => TrySetTextValue(target, text) ? CreateSuccessResult(SimulationModes.PropertyMutation, elementId, text: text) : null);
         });
-        return Task.FromResult(result);
+        return WindowsNativeActions.WhenHandledAsync(Task.FromResult(result), OnUIThread);
     }
 
     protected override Task<bool> TryClearAsync(string elementId)
@@ -402,7 +410,7 @@ public sealed class MewUIAgentService : DevFlowAgentServiceBase
 
             var current = ReadStringProperty(target, "Text") ?? ReadStringProperty(target, "Value") ?? string.Empty;
 
-            if (WindowsNativeActions.TryKeyInput(target, TryGetWindowsScreenPoint, normalized, insertText))
+            if (WindowsNativeActions.TryKeyInput(target, TryGetWindowsScreenPoint, normalized, insertText, _ => CanAppReceiveNativeInput()))
             {
                 result = CreateSuccessResult(SimulationModes.Native, elementId, key: keyValue, text: text);
                 return;
@@ -426,7 +434,7 @@ public sealed class MewUIAgentService : DevFlowAgentServiceBase
                 result = CreateSuccessResult(SimulationModes.PropertyMutation, elementId, key: keyValue, text: text);
         });
 
-        return Task.FromResult(result);
+        return WindowsNativeActions.WhenHandledAsync(Task.FromResult(result), OnUIThread);
     }
 
     protected override Task<bool> TryBackAsync()

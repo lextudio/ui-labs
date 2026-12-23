@@ -43,6 +43,17 @@ public partial class MainWindow : Window
     [DevFlowAction("wpf.echo", Description = "Echoes an input string for invoke API tests.")]
     public static string Echo(string value) => $"echo:{value}";
 
+    [DevFlowAction("wpf.bring-to-front", Description = "Puts the window in front and answers whether it is; an action on the window itself.")]
+    public bool BringToFront()
+        => WindowsNativeInput.TryBringToForeground(new System.Windows.Interop.WindowInteropHelper(this).Handle);
+
+    [DevFlowAction("wpf.button-point", Description = "Screen position of the middle of the button, as x;y.")]
+    public string ButtonPoint()
+    {
+        var point = ActionButton.PointToScreen(new Point(ActionButton.ActualWidth / 2, ActionButton.ActualHeight / 2));
+        return System.FormattableString.Invariant($"{point.X};{point.Y}");
+    }
+
     [DevFlowAction("wpf.network-test", Description = "Issues an HTTP GET through DevFlowHttp for network-monitor validation.")]
     public static async Task<string> NetworkTest(string url = "https://example.com")
     {
@@ -57,4 +68,11 @@ public partial class MainWindow : Window
         Application.Current.Dispatcher.BeginInvoke(() => MessageBox.Show(message, "Test Alert"));
         return Task.CompletedTask;
     }
+}
+
+[DevFlowUIThread]
+public static class UIThreadActions
+{
+    [DevFlowAction("wpf.main-window-title", Description = "Reads a property that only the UI thread may read.")]
+    public static string MainWindowTitle() => Application.Current.MainWindow.Title;
 }
