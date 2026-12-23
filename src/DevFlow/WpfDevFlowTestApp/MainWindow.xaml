@@ -12,6 +12,7 @@
                 <TextBlock Text="WPF DevFlow Sample App" FontSize="24" FontWeight="Bold" Margin="0,0,0,12" />
                 <TextBlock Text="This app is instrumented with DevFlow on port 5500." TextWrapping="Wrap" Margin="0,0,0,12" />
                 <Button Name="ActionButton" AutomationProperties.AutomationId="ActionButton" Width="180" Height="40" Content="Tap Me" Click="ActionButton_Click" Margin="0,0,0,12" />
+                <TextBox Name="InputBox" AutomationProperties.AutomationId="InputBox" Width="180" Margin="0,0,0,12" />
                 <TextBlock Name="ResponseText" AutomationProperties.AutomationId="ResponseText" Text="Press the button or call DevFlow endpoints." TextWrapping="Wrap" Margin="0,0,0,12" />
 
                 <TextBlock Text="Scroll to see the hidden footer content." FontWeight="SemiBold" Margin="0,0,0,12" />

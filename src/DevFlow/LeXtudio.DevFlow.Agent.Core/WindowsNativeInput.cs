@@ -260,6 +260,16 @@ public static class WindowsNativeInput
 
         foreach (var ch in text)
         {
+            // A line break is a key press; the character alone does nothing in most text controls.
+            if (ch == '\r')
+                continue;
+            if (ch == '\n')
+            {
+                if (!TrySendVirtualKey(VirtualKeyReturn))
+                    return false;
+                continue;
+            }
+
             if (!TrySendSingleInput(CreateUnicodeInput(ch, keyUp: false))
                 || !TrySendSingleInput(CreateUnicodeInput(ch, keyUp: true)))
             {
@@ -328,21 +338,36 @@ public static class WindowsNativeInput
     private const int SwShowNoActivate = 4;
 
     [StructLayout(LayoutKind.Sequential)]
-    private struct INPUT
+    internal struct INPUT
     {
         public uint type;
         public INPUTUNION U;
     }
 
+    // SendInput refuses every call whose cbSize is not the size of the complete union, so its largest member has to be
+    // here even though the mouse goes through mouse_event.
     [StructLayout(LayoutKind.Explicit)]
-    private struct INPUTUNION
+    internal struct INPUTUNION
     {
+        [FieldOffset(0)]
+        public MOUSEINPUT mi;
         [FieldOffset(0)]
         public KEYBDINPUT ki;
     }
 
     [StructLayout(LayoutKind.Sequential)]
-    private struct KEYBDINPUT
+    internal struct MOUSEINPUT
+    {
+        public int dx;
+        public int dy;
+        public uint mouseData;
+        public uint dwFlags;
+        public uint time;
+        public UIntPtr dwExtraInfo;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct KEYBDINPUT
     {
         public ushort wVk;
         public ushort wScan;

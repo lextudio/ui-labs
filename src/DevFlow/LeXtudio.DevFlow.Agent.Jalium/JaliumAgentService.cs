@@ -183,7 +183,7 @@ public sealed class JaliumAgentService : DevFlowAgentServiceBase
                 return;
 
             result = ActionSimulationExecutor.Execute(
-                () => WindowsNativeActions.TryTextInput(target, TryGetWindowsScreenPoint, text, replace: true) ? CreateSuccessResult(SimulationModes.Native, elementId, text: text) : null,
+                () => WindowsNativeActions.TryTextInput(target, TryGetWindowsScreenPoint, text, replace: true, _ => CanAppReceiveNativeInput()) ? CreateSuccessResult(SimulationModes.Native, elementId, text: text) : null,
                 () => TrySetTextValue(target, text) ? CreateSuccessResult(SimulationModes.PropertyMutation, elementId, text: text) : null);
         });
         return Task.FromResult(result);
@@ -257,7 +257,7 @@ public sealed class JaliumAgentService : DevFlowAgentServiceBase
 
             var current = ReadStringProperty(target, "Text") ?? ReadStringProperty(target, "Value") ?? string.Empty;
 
-            if (WindowsNativeActions.TryKeyInput(target, TryGetWindowsScreenPoint, normalized, insertText))
+            if (WindowsNativeActions.TryKeyInput(target, TryGetWindowsScreenPoint, normalized, insertText, _ => CanAppReceiveNativeInput()))
             {
                 result = CreateSuccessResult(SimulationModes.Native, elementId, key: keyValue, text: text);
                 return;

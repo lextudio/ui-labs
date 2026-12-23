@@ -47,8 +47,13 @@ public static class WindowsNativeActions
             && WindowsNativeInput.TrySendRightClick(screenPoint.X, screenPoint.Y);
     }
 
-    public static bool TryTextInput<TTarget>(TTarget target, Func<TTarget, WindowsScreenPoint?> pointResolver, string text, bool replace)
-        => TryTextInput(() => pointResolver(target), text, replace);
+    /// <summary>
+    /// Clicks the target and types into it. The keys go to whichever window is in front, so <paramref name="canDeliver"/>
+    /// has to say whether that is the target's; see <see cref="TryTap{TTarget}"/>.
+    /// </summary>
+    public static bool TryTextInput<TTarget>(TTarget target, Func<TTarget, WindowsScreenPoint?> pointResolver, string text, bool replace,
+        Func<TTarget, bool> canDeliver)
+        => canDeliver(target) && TryTextInput(() => pointResolver(target), text, replace);
 
     public static bool TryTextInput(Func<WindowsScreenPoint?> pointResolver, string text, bool replace)
     {
@@ -75,8 +80,10 @@ public static class WindowsNativeActions
         return WindowsNativeInput.TrySendVirtualKey(virtualKey);
     }
 
-    public static bool TryKeyInput<TTarget>(TTarget target, Func<TTarget, WindowsScreenPoint?> pointResolver, string normalizedKey, string? insertText)
-        => TryKeyInput(() => pointResolver(target), normalizedKey, insertText);
+    /// <summary>Clicks the target and presses a key; <paramref name="canDeliver"/> as for typing text.</summary>
+    public static bool TryKeyInput<TTarget>(TTarget target, Func<TTarget, WindowsScreenPoint?> pointResolver, string normalizedKey, string? insertText,
+        Func<TTarget, bool> canDeliver)
+        => canDeliver(target) && TryKeyInput(() => pointResolver(target), normalizedKey, insertText);
 
     public static bool TryKeyInput(Func<WindowsScreenPoint?> pointResolver, string normalizedKey, string? insertText)
     {

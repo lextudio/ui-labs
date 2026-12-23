@@ -2347,7 +2347,9 @@ public sealed class UnoAgentService : DevFlowAgentServiceBase
         if (hwnd == IntPtr.Zero)
             return false;
 
-        WindowsNativeInput.TryBringToForeground(hwnd);
+        // The keys go to whichever window is in front.
+        if (!WindowsNativeInput.TryBringToForeground(hwnd))
+            return false;
         return TryNativeAction(element, resolver => WindowsNativeActions.TryTextInput(resolver, text, replace));
     }
 
@@ -2376,7 +2378,9 @@ public sealed class UnoAgentService : DevFlowAgentServiceBase
         if (hwnd == IntPtr.Zero)
             return false;
 
-        WindowsNativeInput.TryBringToForeground(hwnd);
+        // The keys go to whichever window is in front.
+        if (!WindowsNativeInput.TryBringToForeground(hwnd))
+            return false;
         return TryNativeAction(element, resolver => WindowsNativeActions.TryKeyInput(resolver, normalizedKey, insertText));
     }
 

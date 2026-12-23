@@ -185,7 +185,6 @@ public sealed class WpfAgentService : DevFlowAgentServiceBase
                ?? Task.FromResult(new List<Microsoft.Maui.DevFlow.Agent.Core.ElementInfo>());
     }
 
-#if LIBREWPF
     protected override Task<T> DispatchOnUIThreadAsync<T>(Func<T> callback)
     {
         return DispatchToApplicationAsync(callback);
@@ -208,7 +207,6 @@ public sealed class WpfAgentService : DevFlowAgentServiceBase
             return targets;
         }).Task ?? Task.FromResult<IReadOnlyList<object>>(Array.Empty<object>());
     }
-#endif
 
     protected override Task<Microsoft.Maui.DevFlow.Agent.Core.ElementInfo?> FindElementAsync(string id)
     {
@@ -429,14 +427,14 @@ public sealed class WpfAgentService : DevFlowAgentServiceBase
 
     protected override Task<object?> TryFillResponseAsync(string elementId, string text)
     {
-        return Application.Current?.Dispatcher.InvokeAsync<object?>(() =>
+        return AfterNativeInputAsync(Application.Current?.Dispatcher.InvokeAsync<object?>(() =>
         {
             var target = ResolveElementObject(elementId);
             if (target is null)
                 return null;
 
             return ActionSimulationExecutor.Execute(
-                () => target is FrameworkElement fe && WindowsNativeActions.TryTextInput(fe, TryGetScreenPoint, text, replace: true) ? CreateSuccessResult(SimulationModes.Native, elementId, text: text) : null,
+                () => target is FrameworkElement fe && WindowsNativeActions.TryTextInput(fe, TryGetScreenPoint, text, replace: true, fe => CanWindowReceiveNativeInput(Window.GetWindow(fe))) ? CreateSuccessResult(SimulationModes.Native, elementId, text: text) : null,
                 () =>
                 {
                     var success = target switch
@@ -448,7 +446,23 @@ public sealed class WpfAgentService : DevFlowAgentServiceBase
 
                     return success ? CreateSuccessResult(SimulationModes.PropertyMutation, elementId, text: text) : null;
                 });
-        }).Task ?? Task.FromResult<object?>(null);
+        }).Task ?? Task.FromResult<object?>(null));
+    }
+
+    /// <summary>
+    /// Native keys are only queued when the action returns. The answer waits until the application has handled them, so
+    /// that a request that follows sees their effect.
+    /// </summary>
+    private static async Task<object?> AfterNativeInputAsync(Task<object?> action)
+    {
+        var result = await action.ConfigureAwait(false);
+        if (result is ActionSimulationResult { SimulationMode: SimulationModes.Native } && Application.Current?.Dispatcher is { } dispatcher)
+        {
+            var idle = dispatcher.InvokeAsync(static () => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle).Task;
+            await Task.WhenAny(idle, Task.Delay(TimeSpan.FromSeconds(1))).ConfigureAwait(false);
+        }
+
+        return result;
     }
 
     protected override Task<bool> TryClearAsync(string elementId)
@@ -499,7 +513,7 @@ public sealed class WpfAgentService : DevFlowAgentServiceBase
 
     protected override Task<object?> TryKeyAsync(string? elementId, string? key, string? text)
     {
-        return Application.Current?.Dispatcher.InvokeAsync<object?>(() =>
+        return AfterNativeInputAsync(Application.Current?.Dispatcher.InvokeAsync<object?>(() =>
         {
             var keyValue = key ?? text ?? string.Empty;
             var normalized = keyValue.Trim().ToLowerInvariant();
@@ -512,7 +526,7 @@ public sealed class WpfAgentService : DevFlowAgentServiceBase
             if (target == null)
                 return null;
 
-            if (target is FrameworkElement fe && WindowsNativeActions.TryKeyInput(fe, TryGetScreenPoint, normalized, insertText))
+            if (target is FrameworkElement fe && WindowsNativeActions.TryKeyInput(fe, TryGetScreenPoint, normalized, insertText, fe => CanWindowReceiveNativeInput(Window.GetWindow(fe))))
                 return CreateSuccessResult(SimulationModes.Native, elementId, key: keyValue, text: text);
 
             var ok = target switch
@@ -523,7 +537,7 @@ public sealed class WpfAgentService : DevFlowAgentServiceBase
             };
 
             return ok ? CreateSuccessResult(SimulationModes.PropertyMutation, elementId, key: keyValue, text: text) : null;
-        }).Task ?? Task.FromResult<object?>(null);
+        }).Task ?? Task.FromResult<object?>(null));
     }
 
     protected override Task<bool> TryBackAsync()
@@ -548,7 +562,6 @@ public sealed class WpfAgentService : DevFlowAgentServiceBase
     protected override async Task<object?> TryBackResponseAsync()
         => await TryBackAsync().ConfigureAwait(false) ? CreateSuccessResult(SimulationModes.Semantic) : null;
 
-#if LIBREWPF
     protected override async Task<object?> TryDragResponseAsync(DragRequest request)
     {
         var resolved = await DispatchToApplicationAsync<ResolvedDrag?>(() =>
@@ -697,6 +710,9 @@ public sealed class WpfAgentService : DevFlowAgentServiceBase
 
         if (OperatingSystem.IsWindows())
         {
+            if (button == CliclickInput.MouseButton.Middle)
+                return new { ok = false, reason = "only the left and right buttons are supported on Windows" };
+
             var windowsOk = await Task.Run(() => WindowsNativeInput.TryMousePress(
                 (int)Math.Round(x), (int)Math.Round(y), button == CliclickInput.MouseButton.Left)).ConfigureAwait(false);
             return new { ok = windowsOk, mode = "sendinput", x, y, button = button.ToString().ToLowerInvariant() };
@@ -737,6 +753,9 @@ public sealed class WpfAgentService : DevFlowAgentServiceBase
 
         if (OperatingSystem.IsWindows())
         {
+            if (button == CliclickInput.MouseButton.Middle)
+                return new { ok = false, reason = "only the left and right buttons are supported on Windows" };
+
             var windowsOk = await Task.Run(() => WindowsNativeInput.TryMouseDragMove(
                 (int)Math.Round(x), (int)Math.Round(y))).ConfigureAwait(false);
             return new { ok = windowsOk, mode = "sendinput", x, y, button = button.ToString().ToLowerInvariant() };
@@ -777,6 +796,9 @@ public sealed class WpfAgentService : DevFlowAgentServiceBase
 
         if (OperatingSystem.IsWindows())
         {
+            if (button == CliclickInput.MouseButton.Middle)
+                return new { ok = false, reason = "only the left and right buttons are supported on Windows" };
+
             var windowsOk = await Task.Run(() => WindowsNativeInput.TryMouseRelease(
                 (int)Math.Round(x), (int)Math.Round(y), button == CliclickInput.MouseButton.Left)).ConfigureAwait(false);
             return new { ok = windowsOk, mode = "sendinput", x, y, button = button.ToString().ToLowerInvariant() };
@@ -1124,6 +1146,9 @@ public sealed class WpfAgentService : DevFlowAgentServiceBase
 
     private static bool TryNativeMouseMove(double x, double y)
     {
+        if (OperatingSystem.IsWindows())
+            return WindowsNativeInput.TryMouseDragMove((int)Math.Round(x), (int)Math.Round(y));
+
         if (OperatingSystem.IsMacOS())
             return MacOSNativeInput.TryMouseMove(x, y);
 
@@ -1179,7 +1204,6 @@ public sealed class WpfAgentService : DevFlowAgentServiceBase
 
         return false;
     }
-#endif
 
     private Task<T> DispatchToApplicationAsync<T>(Func<T> callback)
     {

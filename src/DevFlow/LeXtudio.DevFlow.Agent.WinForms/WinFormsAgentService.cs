@@ -212,7 +212,7 @@ public sealed partial class WinFormsAgentService(AgentOptions? options = null) :
                 return null;
 
             return ActionSimulationExecutor.Execute(
-                () => WindowsNativeActions.TryTextInput(control, TryGetScreenPoint, text, replace: true) ? CreateSuccessResult(SimulationModes.Native, elementId, text: text) : null,
+                () => WindowsNativeActions.TryTextInput(control, TryGetScreenPoint, text, replace: true, CanReceiveNativeInput) ? CreateSuccessResult(SimulationModes.Native, elementId, text: text) : null,
                 () =>
                 {
                     var success = control switch
@@ -276,7 +276,7 @@ public sealed partial class WinFormsAgentService(AgentOptions? options = null) :
             var keyValue = key ?? text ?? string.Empty;
             var insert = text ?? (string.IsNullOrWhiteSpace(key) ? null : key);
 
-            if (WindowsNativeActions.TryKeyInput(tb, TryGetScreenPoint, normalized, insert))
+            if (WindowsNativeActions.TryKeyInput(tb, TryGetScreenPoint, normalized, insert, CanReceiveNativeInput))
                 return CreateSuccessResult(SimulationModes.Native, elementId, key: keyValue, text: text);
 
             if (normalized is "backspace" or "delete")
