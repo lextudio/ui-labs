@@ -9,5 +9,8 @@
     <RepositoryUrl>https://github.com/lextudio/ui-labs</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    <!-- nuget.org keeps the symbols of a .snupkg on its symbol server. .github/check-symbols.ps1 checks them. -->
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
   </PropertyGroup>
 </Project>

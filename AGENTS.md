@@ -103,9 +103,12 @@ A push to `master` that touches `src/DevFlow/**`, the submodule pointer or the w
 `publish-github-packages.yml` pack and publish a new preview to GitHub Packages, so push only when the user asks for it.
 
 A nuget.org release starts from the same workflow, dispatched with a stable version
-(`gh workflow run publish-github-packages.yml -f version=0.4.0`). It publishes the 19 packages to GitHub Packages; on the
-Windows machine with the signing certificate they are downloaded, signed (`sign.ps1`) and pushed to nuget.org
-(`dist.publish2nugetdotorg.bat <folder>`). First check that nuget.org has every `OpenAvalon.*` package at the version in
+(`gh workflow run publish-github-packages.yml -f version=0.4.1`). It publishes the 19 packages to GitHub Packages, which
+keeps no symbol packages; the run's artifact `nuget-packages` has all 19 `.nupkg` and 19 `.snupkg` files. On the Windows
+machine with the signing certificate that artifact is downloaded (`gh run download <run> -n nuget-packages`), signed
+(`sign.ps1` takes both kinds) and pushed to nuget.org (`dist.publish2nugetdotorg.bat <folder>`; `nuget push` of a `.nupkg`
+takes the `.snupkg` beside it along). Never publish a release without symbols: `.github/check-symbols.ps1` fails the
+workflow when an assembly has none that belong to it. First check that nuget.org has every `OpenAvalon.*` package at the version in
 `global.json`: the two OpenAvalon agents depend on it. Notes: `docs/release-notes/`. `pack.ps1` packs locally on Windows; its
 packages carry the committed input helper, not the one the workflow builds.
 

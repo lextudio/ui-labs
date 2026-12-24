@@ -3,7 +3,9 @@ name: Publish DevFlow GitHub Packages
 # Packs the DevFlow agent, driver, Inspector, broker and MCP packages and the command-line tools, and publishes them
 # to the lextudio GitHub Packages feed ONLY, so consumers (AvalonDock, OpenDevelop) can pin a build of this tree.
 # Nothing here touches nuget.org. A release there takes the packages of a run dispatched with a stable `version`
-# (such as 0.4.0): they are downloaded, signed and pushed on the machine that holds the signing certificate.
+# (such as 0.4.1): they are downloaded, signed and pushed on the machine that holds the signing certificate. GitHub Packages
+# keeps no symbol packages, so each run also offers the .nupkg and .snupkg files together as its artifact `nuget-packages`;
+# a release takes them from there.
 # Every push publishes a NEW, increasing prerelease version: <next patch after the newest stable
 # LeXtudio.DevFlow.Agent.Core on nuget.org>-<label>.<run number>, e.g. 0.3.2-preview.57. SemVer orders it
 # above the stable release it follows and below the stable release that eventually ships, and the run number
@@ -186,7 +188,7 @@ jobs:
           )
           for project in "${projects[@]}"; do
             # GitVersion would derive its own version from the tree; the computed prerelease version is forced instead.
-            dotnet pack "${project}" -c Release -o dist \
+            dotnet pack "${project}" -c Release -o dist -p:ContinuousIntegrationBuild=true \
               -p:GitVersionTaskEnabled=false -p:UpdateVersionProperties=false \
               -p:Version="${FORCED_VERSION}" -p:PackageVersion="${FORCED_VERSION}" -p:InformationalVersion="${FORCED_VERSION}"
           done
@@ -209,6 +211,19 @@ jobs:
             exit 1
           fi
           echo "PACKAGE_VERSION=${versions}" >> "$GITHUB_ENV"
+
+      - name: Check the symbols
+        run: pwsh -NoProfile .github/check-symbols.ps1 dist
+
+      - name: Offer the packages with their symbols
+        uses: actions/upload-artifact@v4
+        with:
+          name: nuget-packages
+          path: |
+            dist/*.nupkg
+            dist/*.snupkg
+          if-no-files-found: error
+          overwrite: true
 
       - name: Replace the packages in GitHub Packages
         env:
@@ -240,7 +255,7 @@ jobs:
             done
           done
           for package in dist/*.nupkg; do
-            dotnet nuget push "${package}" --source "${FEED}" --api-key "${GH_TOKEN}"
+            dotnet nuget push "${package}" --no-symbols --source "${FEED}" --api-key "${GH_TOKEN}"
           done
           echo "Published ${PACKAGE_VERSION}:" | tee -a "${GITHUB_STEP_SUMMARY}"
           ls dist/*.nupkg | sed 's|^|- |' | tee -a "${GITHUB_STEP_SUMMARY}"
