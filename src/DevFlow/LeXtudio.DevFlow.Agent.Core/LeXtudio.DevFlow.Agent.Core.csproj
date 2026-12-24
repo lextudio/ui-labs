@@ -185,8 +185,7 @@
     </None>
     <!-- buildTransitive/ as well as build/: build/ is imported only by DIRECT package references, so a
          consumer that references an agent package (which depends on this one) would never import these
-         targets and would silently fall back to whatever `cliclick` is on PATH - the original, whose
-         drag is left-button only. -->
+         targets and would have no tool for real mouse input. -->
     <None Include="build\LeXtudio.DevFlow.Agent.Core.targets" Pack="true" PackagePath="build\LeXtudio.DevFlow.Agent.Core.targets;buildTransitive\LeXtudio.DevFlow.Agent.Core.targets" Visible="false" />
   </ItemGroup>
 

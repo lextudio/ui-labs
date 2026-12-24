@@ -727,7 +727,7 @@ public sealed class WpfAgentService : DevFlowAgentServiceBase
         }
 
         if (!CliclickInput.IsAvailable)
-            return new { ok = false, reason = "decomposed press/drag-move/release needs cliclick on macOS, or an X display (X11/XWayland) on Linux" };
+            return new { ok = false, reason = "decomposed press/drag-move/release needs the CliclickSharp shipped beside the application on macOS, or an X display (X11/XWayland) on Linux" };
 
         var ok = await Task.Run(() => CliclickInput.TryPressDown(x, y, button)).ConfigureAwait(false);
         return new { ok, mode = "cliclick", x, y, button = button.ToString().ToLowerInvariant() };
@@ -770,7 +770,7 @@ public sealed class WpfAgentService : DevFlowAgentServiceBase
         }
 
         if (!CliclickInput.IsAvailable)
-            return new { ok = false, reason = "decomposed press/drag-move/release needs cliclick on macOS, or an X display (X11/XWayland) on Linux" };
+            return new { ok = false, reason = "decomposed press/drag-move/release needs the CliclickSharp shipped beside the application on macOS, or an X display (X11/XWayland) on Linux" };
 
         var ok = await Task.Run(() => CliclickInput.TryDragMoveTo(x, y, button)).ConfigureAwait(false);
         return new { ok, mode = "cliclick", x, y, button = button.ToString().ToLowerInvariant() };
@@ -813,7 +813,7 @@ public sealed class WpfAgentService : DevFlowAgentServiceBase
         }
 
         if (!CliclickInput.IsAvailable)
-            return new { ok = false, reason = "decomposed press/drag-move/release needs cliclick on macOS, or an X display (X11/XWayland) on Linux" };
+            return new { ok = false, reason = "decomposed press/drag-move/release needs the CliclickSharp shipped beside the application on macOS, or an X display (X11/XWayland) on Linux" };
 
         var ok = await Task.Run(() => CliclickInput.TryRelease(x, y, button)).ConfigureAwait(false);
         return new { ok, mode = "cliclick", x, y, button = button.ToString().ToLowerInvariant() };
@@ -822,7 +822,7 @@ public sealed class WpfAgentService : DevFlowAgentServiceBase
     protected override async Task<object?> TryKeyDownResponseAsync(string key)
     {
         if (!CliclickInput.IsAvailable)
-            return new { ok = false, reason = "keydown/keyup needs cliclick on macOS - not implemented for other platforms yet" };
+            return new { ok = false, reason = "keydown/keyup needs the CliclickSharp shipped beside the application on macOS - not implemented for other platforms yet" };
 
         var ok = await Task.Run(() => CliclickInput.TryKeyDown(key)).ConfigureAwait(false);
         return new { ok, mode = "cliclick", key };
@@ -831,7 +831,7 @@ public sealed class WpfAgentService : DevFlowAgentServiceBase
     protected override async Task<object?> TryKeyUpResponseAsync(string key)
     {
         if (!CliclickInput.IsAvailable)
-            return new { ok = false, reason = "keydown/keyup needs cliclick on macOS - not implemented for other platforms yet" };
+            return new { ok = false, reason = "keydown/keyup needs the CliclickSharp shipped beside the application on macOS - not implemented for other platforms yet" };
 
         var ok = await Task.Run(() => CliclickInput.TryKeyUp(key)).ConfigureAwait(false);
         return new { ok, mode = "cliclick", key };

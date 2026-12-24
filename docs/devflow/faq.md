@@ -47,7 +47,7 @@ app.AddJaliumDevFlowAgent(new AgentOptions { Port = 9500 });
 
 ### Q: macOS drag, click and press actions report success but nothing happens. Why?
 
-On macOS the WPF agents post OS-level mouse events through CliclickSharp (or Homebrew `cliclick`). macOS
+On macOS the WPF agents post OS-level mouse events through the CliclickSharp that ships beside the application. macOS
 silently discards those events unless the process that runs them is trusted for Accessibility (System
 Settings > Privacy & Security > Accessibility); the helper still exits successfully, so the action reports
 `ok`. Either grant Accessibility to the terminal/IDE running the tests, or run the app with

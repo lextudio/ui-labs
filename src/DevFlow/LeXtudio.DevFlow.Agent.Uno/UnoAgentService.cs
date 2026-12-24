@@ -242,7 +242,7 @@ public sealed class UnoAgentService : DevFlowAgentServiceBase
             if (!RuntimeInformation.IsOSPlatform(OSPlatform.OSX))
                 return new { ok = false, reason = "click injection implemented for macOS only" };
             if (!CliclickInput.IsAvailable)
-                return new { ok = false, reason = "cliclick is unavailable" };
+                return new { ok = false, reason = "CliclickSharp is missing beside the application" };
 
             TryActivateMainWindow();
 
@@ -265,7 +265,7 @@ public sealed class UnoAgentService : DevFlowAgentServiceBase
 
             DragLog($"click: injecting at ({x:F1},{y:F1}) count={request.ClickCount}");
             var ok = CliclickInput.TryClick(x, y, request.ClickCount);
-            DragLog($"click: cliclick returned {ok}");
+            DragLog($"click: CliclickSharp returned {ok}");
             return new { ok, mode = request.Global ? "native-global" : "native-window", x, y };
         });
     }
@@ -282,12 +282,12 @@ public sealed class UnoAgentService : DevFlowAgentServiceBase
             if (!RuntimeInformation.IsOSPlatform(OSPlatform.OSX))
                 return new { ok = false, reason = "drag injection is implemented for macOS only" };
 
-            // cliclick is the ONLY supported drag driver on macOS. The raw CGEventPost path was
+            // CliclickSharp is the ONLY supported drag driver on macOS. The raw CGEventPost path was
             // removed: its release (kCGEventLeftMouseUp) did not reliably reach a captured XAML
             // element, so drags looked like they "worked" (ok=true) yet no PointerReleased fired.
-            // cliclick issues a coherent dd:/dm:/du: gesture the OS delivers end-to-end.
+            // CliclickSharp issues a coherent dd:/dm:/du: gesture the OS delivers end-to-end.
             if (!CliclickInput.IsAvailable)
-                return new { ok = false, reason = "cliclick not found — install it (brew install cliclick) and grant Accessibility (TCC) permission" };
+                return new { ok = false, reason = "CliclickSharp is missing beside the application (the LeXtudio.DevFlow.Agent.Core package copies it there)" };
 
             TryActivateMainWindow();
 
@@ -299,7 +299,7 @@ public sealed class UnoAgentService : DevFlowAgentServiceBase
                 var gSteps = request.Steps is > 0 ? request.Steps.Value : 24;
                 DragLog($"drag(global): from=({request.FromX},{request.FromY}) to=({gToX},{gToY}) steps={gSteps}");
                 var gok = CliclickInput.TryDrag(request.FromX.Value, request.FromY.Value, gToX, gToY, gSteps);
-                DragLog($"drag(global): cliclick returned {gok}");
+                DragLog($"drag(global): CliclickSharp returned {gok}");
                 return new { ok = gok, mode = "cliclick-global", from = new { x = request.FromX, y = request.FromY }, to = new { x = gToX, y = gToY }, steps = gSteps };
             }
 

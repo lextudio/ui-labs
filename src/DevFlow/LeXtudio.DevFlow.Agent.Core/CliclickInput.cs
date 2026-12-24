@@ -9,7 +9,7 @@ namespace LeXtudio.DevFlow.Agent.Core;
 
 public static class CliclickInput
 {
-    private static readonly Lazy<string?> _path = new(ResolvePath);
+    private static readonly Lazy<string?> _path = new(() => ResolvePath(AppContext.BaseDirectory));
     private static readonly object _dragLock = new();
     private static Process? _dragHoldProcess;
     private static readonly object _keyLock = new();
@@ -18,19 +18,21 @@ public static class CliclickInput
 
     public static bool IsAvailable => _path.Value != null;
 
-    private static string? ResolvePath()
+    // Only the CliclickSharp that ships beside the agent, never a cliclick installed on the machine: the original has no
+    // right or middle drag, and its click lost the button release in 5 of 12 tries on macOS where ours lost none.
+    internal static string? ResolvePath(string baseDirectory)
     {
         if (OperatingSystem.IsWindows())
         {
             // Windows on Arm: the native arm64 build, not the x64 one under emulation.
             if (System.Runtime.InteropServices.RuntimeInformation.OSArchitecture == System.Runtime.InteropServices.Architecture.Arm64)
             {
-                var bundledArm64 = Path.Combine(AppContext.BaseDirectory, "CliclickSharp.arm64.exe");
+                var bundledArm64 = Path.Combine(baseDirectory, "CliclickSharp.arm64.exe");
                 if (File.Exists(bundledArm64))
                     return bundledArm64;
             }
 
-            var bundledWindows = Path.Combine(AppContext.BaseDirectory, "CliclickSharp.exe");
+            var bundledWindows = Path.Combine(baseDirectory, "CliclickSharp.exe");
             if (File.Exists(bundledWindows))
                 return bundledWindows;
 
@@ -40,32 +42,8 @@ public static class CliclickInput
         if (!OperatingSystem.IsMacOS())
             return null;
 
-        var bundled = Path.Combine(AppContext.BaseDirectory, "CliclickSharp");
-        if (File.Exists(bundled))
-            return bundled;
-
-        foreach (var candidate in new[] { "/opt/homebrew/bin/cliclick", "/usr/local/bin/cliclick" })
-        {
-            if (File.Exists(candidate))
-                return candidate;
-        }
-
-        var env = Environment.GetEnvironmentVariable("PATH");
-        if (env != null)
-        {
-            foreach (var dir in env.Split(':'))
-            {
-                try
-                {
-                    var p = Path.Combine(dir, "cliclick");
-                    if (File.Exists(p))
-                        return p;
-                }
-                catch { }
-            }
-        }
-
-        return null;
+        var bundled = Path.Combine(baseDirectory, "CliclickSharp");
+        return File.Exists(bundled) ? bundled : null;
     }
 
     private static string Pt(double v) => ((int)Math.Round(v)).ToString(CultureInfo.InvariantCulture);
@@ -73,9 +51,8 @@ public static class CliclickInput
     public static bool TryMove(double x, double y) => Run($"m:{Pt(x)},{Pt(y)}");
 
     /// <summary>
-    /// Which mouse button a decomposed press/drag-move/release gesture uses. Right and middle rely on
-    /// commands the bundled CliclickSharp adds - the original cliclick can only ever left-drag and has
-    /// no middle button - so a system cliclick found on PATH supports <see cref="Left"/> only.
+    /// Which mouse button a decomposed press/drag-move/release gesture uses. Right and middle use
+    /// commands CliclickSharp adds to the original cliclick's.
     /// </summary>
     public enum MouseButton
     {
@@ -215,7 +192,7 @@ public static class CliclickInput
     // delivers PointerPressed + PointerMoved but NO PointerReleased — the "release never arrived"
     // failure the DataGrid column-reorder drag hit. In-batch `w:` waits helped but were still
     // intermittent. What is reliable (verified) is posting the RELEASE as a SEPARATE, time-
-    // separated cliclick invocation: the button-down state persists globally on the HID tap
+    // separated CliclickSharp invocation: the button-down state persists globally on the HID tap
     // between processes, and the well-isolated up is consistently seen as a distinct PointerReleased.
     private const int DragHoldAfterDownMs = 120;
     private const int DragSettleBeforeUpMs = 180;
@@ -266,7 +243,7 @@ public static class CliclickInput
             if (string.IsNullOrWhiteSpace(key))
                 return false;
 
-            // macOS: post straight to this process. The session-tap route used by cliclick
+            // macOS: post straight to this process. The session-tap route used by CliclickSharp
             // depends on the frontmost application and drops presses (and the matching up)
             // when automation has just activated the window.
             if (MacOSKeyInput.TryPost(key, keyDown: true))
