@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
 using System.Net.Http;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
@@ -24,9 +25,13 @@ namespace LeXtudio.LibreWpf.Cli
             return WriteResult("doctor", "Validated the LibreWPF development environment.", options);
         }
 
+        /// <summary>The version of the package this tool came from, without the commit that follows a '+'.</summary>
+        private static string ToolVersion =>
+            (typeof(CommandHandlers).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "unknown").Split('+')[0];
+
         public static int RunVersion(OutputOptions options)
         {
-            return WriteResult("version", "LeXtudio.LibreWpf.Cli version 1.0.0", options);
+            return WriteResult("version", $"LeXtudio.LibreWpf.Cli version {ToolVersion}", options);
         }
 
         public static int RunNew(Queue<string> tokens, OutputOptions options)
@@ -955,10 +960,12 @@ namespace LeXtudio.LibreWpf.Cli
 
         private static string GetLibreWpfProjectFile(string name)
         {
-            return $"<Project Sdk=\"LibreWPF.Sdk\">\n" +
+            var sdkVersion = typeof(CommandHandlers).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
+                .Single(attribute => attribute.Key == "OpenAvalonSdkVersion").Value;
+            return $"<Project Sdk=\"OpenAvalon.Sdk/{sdkVersion}\">\n" +
                    "  <PropertyGroup>\n" +
                    "    <OutputType>WinExe</OutputType>\n" +
-                   "    <TargetFramework>net10.0-windows</TargetFramework>\n" +
+                   "    <TargetFramework>net10.0</TargetFramework>\n" +
                    "    <UseWPF>true</UseWPF>\n" +
                    "    <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>\n" +
                    "    <ImplicitUsings>enable</ImplicitUsings>\n" +
@@ -970,7 +977,7 @@ namespace LeXtudio.LibreWpf.Cli
 
         private static string GetLibreWpfProgramCode(string name)
         {
-            return $"using System;\nusing System.Windows;\nusing System.Windows.Controls;\n\nnamespace {name}\n{{\n    public static class Program\n    {{\n        [STAThread]\n        public static void Main()\n        {{\n            var app = new Application();\n            var window = new Window\n            {{\n                Title = \"{name}\",\n                Width = 800,\n                Height = 450,\n                Content = new Grid\n                {{\n                    Children =\n                    {{\n                        new TextBlock\n                        {{\n                            Text = \"Hello, LibreWPF!\",\n                            HorizontalAlignment = HorizontalAlignment.Center,\n                            VerticalAlignment = VerticalAlignment.Center,\n                            FontSize = 24\n                        }}\n                    }}\n                }}\n            }};\n\n            app.Run(window);\n        }}\n    }}\n}}\n";
+            return $"using System;\nusing System.Windows;\nusing System.Windows.Controls;\n\nnamespace {name}\n{{\n    public static class Program\n    {{\n        [STAThread]\n        public static void Main()\n        {{\n            var app = new Application();\n            var window = new Window\n            {{\n                Title = \"{name}\",\n                Width = 800,\n                Height = 450,\n                Content = new Grid\n                {{\n                    Children =\n                    {{\n                        new TextBlock\n                        {{\n                            Text = \"Hello, OpenAvalon!\",\n                            HorizontalAlignment = HorizontalAlignment.Center,\n                            VerticalAlignment = VerticalAlignment.Center,\n                            FontSize = 24\n                        }}\n                    }}\n                }}\n            }};\n\n            app.Run(window);\n        }}\n    }}\n}}\n";
         }
 
         private static int UnknownDevFlowSubcommand(string subcommand)

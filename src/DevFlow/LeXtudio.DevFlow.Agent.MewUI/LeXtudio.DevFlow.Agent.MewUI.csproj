@@ -8,6 +8,7 @@
     <RootNamespace>LeXtudio.DevFlow.Agent.MewUI</RootNamespace>
     <IsPackable>true</IsPackable>
     <PackageId>LeXtudio.DevFlow.Agent.MewUI</PackageId>
+    <Description>In-process DevFlow agent for MewUI applications: a local HTTP API with which tools and AI agents inspect and drive the running user interface.</Description>
     <PackageIcon>company_logo_512.png</PackageIcon>
     <PackageReadmeFile>README.md</PackageReadmeFile>
   </PropertyGroup>

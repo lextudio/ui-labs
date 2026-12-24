@@ -11,6 +11,7 @@
     <RootNamespace>LeXtudio.DevFlow.Agent.Wpf</RootNamespace>
     <IsPackable>true</IsPackable>
     <PackageId>LeXtudio.DevFlow.Agent.Wpf</PackageId>
+    <Description>In-process DevFlow agent for WPF applications: a local HTTP API with which tools and AI agents inspect and drive the running user interface.</Description>
     <PackageIcon>company_logo_512.png</PackageIcon>
     <PackageReadmeFile>README.md</PackageReadmeFile>
   </PropertyGroup>

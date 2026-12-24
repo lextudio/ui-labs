@@ -114,7 +114,7 @@ context.AddWinFormsDevFlowAgent(new AgentOptions { Port = 9223 });
 Application.Run(context);
 ```
 
-LibreWPF apps register the agent the same way as WPF — `LeXtudio.DevFlow.Agent.LibreWpf` shares the WPF agent service via linked source, so the API lives under the `LeXtudio.DevFlow.Agent.Wpf` namespace:
+OpenAvalon WPF apps register the agent the same way as WPF — `LeXtudio.DevFlow.Agent.Wpf.OpenAvalon` shares the WPF agent service via linked source, so the API lives under the `LeXtudio.DevFlow.Agent.Wpf` namespace:
 
 ```csharp
 using LeXtudio.DevFlow.Agent.Wpf;

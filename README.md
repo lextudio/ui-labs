@@ -11,12 +11,14 @@ This project is not affiliated with, endorsed by, or sponsored by Microsoft, or 
 - [![LeXtudio.DevFlow.Agent.WinForms](https://img.shields.io/nuget/v/LeXtudio.DevFlow.Agent.WinForms.svg?label=LeXtudio.DevFlow.Agent.WinForms)](https://www.nuget.org/packages/LeXtudio.DevFlow.Agent.WinForms)
 - [![LeXtudio.DevFlow.Agent.Uno](https://img.shields.io/nuget/v/LeXtudio.DevFlow.Agent.Uno.svg?label=LeXtudio.DevFlow.Agent.Uno)](https://www.nuget.org/packages/LeXtudio.DevFlow.Agent.Uno)
 - [![LeXtudio.DevFlow.Agent.MewUI](https://img.shields.io/nuget/v/LeXtudio.DevFlow.Agent.MewUI.svg?label=LeXtudio.DevFlow.Agent.MewUI)](https://www.nuget.org/packages/LeXtudio.DevFlow.Agent.MewUI)
-- [![LeXtudio.DevFlow.Agent.LibreWpf](https://img.shields.io/nuget/v/LeXtudio.DevFlow.Agent.LibreWpf.svg?label=LeXtudio.DevFlow.Agent.LibreWpf)](https://www.nuget.org/packages/LeXtudio.DevFlow.Agent.LibreWpf)
-- [![LeXtudio.DevFlow.Agent.LibreWinForms](https://img.shields.io/nuget/v/LeXtudio.DevFlow.Agent.LibreWinForms.svg?label=LeXtudio.DevFlow.Agent.LibreWinForms)](https://www.nuget.org/packages/LeXtudio.DevFlow.Agent.LibreWinForms)
+- [![LeXtudio.DevFlow.Agent.Wpf.OpenAvalon](https://img.shields.io/nuget/v/LeXtudio.DevFlow.Agent.Wpf.OpenAvalon.svg?label=LeXtudio.DevFlow.Agent.Wpf.OpenAvalon)](https://www.nuget.org/packages/LeXtudio.DevFlow.Agent.Wpf.OpenAvalon)
+- [![LeXtudio.DevFlow.Agent.WinForms.OpenAvalon](https://img.shields.io/nuget/v/LeXtudio.DevFlow.Agent.WinForms.OpenAvalon.svg?label=LeXtudio.DevFlow.Agent.WinForms.OpenAvalon)](https://www.nuget.org/packages/LeXtudio.DevFlow.Agent.WinForms.OpenAvalon)
 - [![LeXtudio.DevFlow.Agent.Jalium](https://img.shields.io/nuget/v/LeXtudio.DevFlow.Agent.Jalium.svg?label=LeXtudio.DevFlow.Agent.Jalium)](https://www.nuget.org/packages/LeXtudio.DevFlow.Agent.Jalium)
+- [![LeXtudio.DevFlow.Agent.ProGPU](https://img.shields.io/nuget/v/LeXtudio.DevFlow.Agent.ProGPU.svg?label=LeXtudio.DevFlow.Agent.ProGPU)](https://www.nuget.org/packages/LeXtudio.DevFlow.Agent.ProGPU)
 - [![LeXtudio.DevFlow.Driver](https://img.shields.io/nuget/v/LeXtudio.DevFlow.Driver.svg?label=LeXtudio.DevFlow.Driver)](https://www.nuget.org/packages/LeXtudio.DevFlow.Driver)
 - [![LeXtudio.DevFlow.Inspector](https://img.shields.io/nuget/v/LeXtudio.DevFlow.Inspector.svg?label=LeXtudio.DevFlow.Inspector)](https://www.nuget.org/packages/LeXtudio.DevFlow.Inspector)
 - [![LeXtudio.DevFlow.Broker](https://img.shields.io/nuget/v/LeXtudio.DevFlow.Broker.svg?label=LeXtudio.DevFlow.Broker)](https://www.nuget.org/packages/LeXtudio.DevFlow.Broker)
+- [![LeXtudio.DevFlow.Mcp](https://img.shields.io/nuget/v/LeXtudio.DevFlow.Mcp.svg?label=LeXtudio.DevFlow.Mcp)](https://www.nuget.org/packages/LeXtudio.DevFlow.Mcp)
 - [![LeXtudio.Wpf.Cli](https://img.shields.io/nuget/v/LeXtudio.Wpf.Cli.svg?label=LeXtudio.Wpf.Cli)](https://www.nuget.org/packages/LeXtudio.Wpf.Cli)
 - [![LeXtudio.WinForms.Cli](https://img.shields.io/nuget/v/LeXtudio.WinForms.Cli.svg?label=LeXtudio.WinForms.Cli)](https://www.nuget.org/packages/LeXtudio.WinForms.Cli)
 - [![LeXtudio.Uno.Cli](https://img.shields.io/nuget/v/LeXtudio.Uno.Cli.svg?label=LeXtudio.Uno.Cli)](https://www.nuget.org/packages/LeXtudio.Uno.Cli)
@@ -206,19 +208,23 @@ dotnet add package LeXtudio.DevFlow.Agent.MewUI
 dotnet add package LeXtudio.DevFlow.Driver
 ```
 
-### Install packages to a LibreWPF project
+### Install packages to an OpenAvalon WPF project
 
 ```powershell
-dotnet add package LeXtudio.DevFlow.Agent.LibreWpf
+dotnet add package LeXtudio.DevFlow.Agent.Wpf.OpenAvalon
 dotnet add package LeXtudio.DevFlow.Driver
 ```
 
-### Install packages to a LibreWinForms project
+This package replaces `LeXtudio.DevFlow.Agent.LibreWpf`, whose last version is 0.3.1.
+
+### Install packages to an OpenAvalon Windows Forms project
 
 ```bash
-dotnet add package LeXtudio.DevFlow.Agent.LibreWinForms
+dotnet add package LeXtudio.DevFlow.Agent.WinForms.OpenAvalon
 dotnet add package LeXtudio.DevFlow.Driver
 ```
+
+This package replaces `LeXtudio.DevFlow.Agent.LibreWinForms`, whose last version is 0.3.1.
 
 ### Install packages to a Jalium project
 

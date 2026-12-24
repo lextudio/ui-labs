@@ -99,7 +99,7 @@ public class CliEntryTests
                 Assert.True(File.Exists(Path.Combine(tempDir, "TestLibreWpfApp", "Program.cs")));
 
                 var csproj = File.ReadAllText(Path.Combine(tempDir, "TestLibreWpfApp", "TestLibreWpfApp.csproj"));
-                Assert.Contains("LibreWPF.Sdk", csproj);
+                Assert.Matches("<Project Sdk=\"OpenAvalon\\.Sdk/[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.]+)?\">", csproj);
             }
             finally
             {

@@ -101,6 +101,12 @@ curl $A/ui/actions/click -H 'X-DevFlow-Lease: me' -d '{"x":233,"y":391}'    # pi
 
 A push to `master` that touches `src/DevFlow/**`, the submodule pointer or the workflow makes
 `publish-github-packages.yml` pack and publish a new preview to GitHub Packages, so push only when the user asks for it.
-`pack.ps1` (Windows) packs for the separate nuget.org release.
+
+A nuget.org release starts from the same workflow, dispatched with a stable version
+(`gh workflow run publish-github-packages.yml -f version=0.4.0`). It publishes the 19 packages to GitHub Packages; on the
+Windows machine with the signing certificate they are downloaded, signed (`sign.ps1`) and pushed to nuget.org
+(`dist.publish2nugetdotorg.bat <folder>`). First check that nuget.org has every `OpenAvalon.*` package at the version in
+`global.json`: the two OpenAvalon agents depend on it. Notes: `docs/release-notes/`. `pack.ps1` packs locally on Windows; its
+packages carry the committed input helper, not the one the workflow builds.
 
 A change in `external/maui-labs` is a commit in the fork (branch `rebase/upstream-main`), pushed before the pointer here moves.

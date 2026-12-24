@@ -1,9 +1,10 @@
 name: Publish DevFlow GitHub Packages
 
-# Packs the DevFlow agent, driver, Inspector, broker and MCP packages and publishes them to the lextudio
-# GitHub Packages feed ONLY (nothing here touches nuget.org; that release is the separate dist.publish2nugetdotorg.bat step), so consumers
-# (AvalonDock, OpenDevelop) can pin a build of this tree.
-# Every run publishes a NEW, increasing prerelease version: <next patch after the newest stable
+# Packs the DevFlow agent, driver, Inspector, broker and MCP packages and the command-line tools, and publishes them
+# to the lextudio GitHub Packages feed ONLY, so consumers (AvalonDock, OpenDevelop) can pin a build of this tree.
+# Nothing here touches nuget.org. A release there takes the packages of a run dispatched with a stable `version`
+# (such as 0.4.0): they are downloaded, signed and pushed on the machine that holds the signing certificate.
+# Every push publishes a NEW, increasing prerelease version: <next patch after the newest stable
 # LeXtudio.DevFlow.Agent.Core on nuget.org>-<label>.<run number>, e.g. 0.3.2-preview.57. SemVer orders it
 # above the stable release it follows and below the stable release that eventually ships, and the run number
 # only grows, so a consumer that pins a range picks up the latest build. The label (preview, rc, ...) is the
@@ -13,6 +14,10 @@ on:
     branches: [ master ]
     paths:
       - 'src/DevFlow/**'
+      - 'src/Cli/**'
+      - 'src/Directory.*'
+      # Pins OpenAvalon.Sdk, which two of the agents depend on.
+      - 'global.json'
       - 'external/cliclick-sharp/**'
       # The Inspector and the broker are compiled from this submodule.
       - 'external/maui-labs'
@@ -23,7 +28,7 @@ on:
         description: 'Prerelease label of the version (preview, rc, ...); the version is <next patch>-<label>.<run number>'
         default: 'preview'
       version:
-        description: 'Exact version to publish (overrides the computed one; use a prerelease version such as 0.3.2-preview.7)'
+        description: 'Exact version to publish instead of the computed one: a stable version for a nuget.org release (0.4.0) or a prerelease (0.3.2-preview.7)'
         default: ''
 
 # Two runs pushing the same versions would race on upload; queue them.
@@ -131,9 +136,10 @@ jobs:
             echo "Invalid prerelease label: '${label}'" >&2
             exit 1
           fi
+          curl -fsSL https://api.nuget.org/v3-flatcontainer/lextudio.devflow.agent.core/index.json -o published.json
           if [ -z "${version}" ]; then
-            stable="$(curl -fsSL https://api.nuget.org/v3-flatcontainer/lextudio.devflow.agent.core/index.json \
-              | python -c "import json,sys; v=[x for x in json.load(sys.stdin)['versions'] if '-' not in x]; print(sorted(v,key=lambda s:[int(p) for p in s.split('.')])[-1])")"
+            # jq ends its lines with CR LF on Windows.
+            stable="$(jq -r '[.versions[] | select(contains("-") | not)] | sort_by(split(".") | map(tonumber)) | last' published.json | tr -d '\r')"
             if ! echo "${stable}" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
               echo "Cannot resolve the newest stable version: '${stable}'" >&2
               exit 1
@@ -141,10 +147,16 @@ jobs:
             IFS=. read -r major minor patch <<< "${stable}"
             version="${major}.${minor}.$((patch + 1))-${label}.${GITHUB_RUN_NUMBER}"
           fi
-          if ! echo "${version}" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+-[0-9A-Za-z]+\.[0-9]+$'; then
-            echo "Not a prerelease version of the form X.Y.Z-label.N: '${version}'" >&2
+          if ! echo "${version}" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z]+\.[0-9]+)?$'; then
+            echo "Not a version of the form X.Y.Z or X.Y.Z-label.N: '${version}'" >&2
             exit 1
           fi
+          # A version on nuget.org is final: do not build different packages under the same number here.
+          if jq -e --arg version "${version}" '.versions | index($version) != null' published.json > /dev/null; then
+            echo "${version} is already on nuget.org" >&2
+            exit 1
+          fi
+          rm published.json
           echo "Publishing package version ${version}"
           echo "FORCED_VERSION=${version}" >> "$GITHUB_ENV"
 
@@ -157,10 +169,20 @@ jobs:
             src/DevFlow/LeXtudio.DevFlow.Agent.LibreWpf/LeXtudio.DevFlow.Agent.LibreWpf.csproj
             src/DevFlow/LeXtudio.DevFlow.Agent.WinForms/LeXtudio.DevFlow.Agent.WinForms.csproj
             src/DevFlow/LeXtudio.DevFlow.Agent.LibreWinForms/LeXtudio.DevFlow.Agent.LibreWinForms.csproj
+            src/DevFlow/LeXtudio.DevFlow.Agent.Uno/LeXtudio.DevFlow.Agent.Uno.csproj
+            src/DevFlow/LeXtudio.DevFlow.Agent.MewUI/LeXtudio.DevFlow.Agent.MewUI.csproj
+            src/DevFlow/LeXtudio.DevFlow.Agent.Jalium/LeXtudio.DevFlow.Agent.Jalium.csproj
+            src/DevFlow/LeXtudio.DevFlow.Agent.ProGPU/LeXtudio.DevFlow.Agent.ProGPU.csproj
             src/DevFlow/LeXtudio.DevFlow.Driver/LeXtudio.DevFlow.Driver.csproj
             src/DevFlow/LeXtudio.DevFlow.Inspector/LeXtudio.DevFlow.Inspector.csproj
             src/DevFlow/LeXtudio.DevFlow.Broker/LeXtudio.DevFlow.Broker.csproj
             src/DevFlow/LeXtudio.DevFlow.Mcp/LeXtudio.DevFlow.Mcp.csproj
+            src/Cli/src/LeXtudio.Wpf.Cli/LeXtudio.Wpf.Cli.csproj
+            src/Cli/src/LeXtudio.LibreWpf.Cli/LeXtudio.LibreWpf.Cli.csproj
+            src/Cli/src/LeXtudio.WinForms.Cli/LeXtudio.WinForms.Cli.csproj
+            src/Cli/src/LeXtudio.Uno.Cli/LeXtudio.Uno.Cli.csproj
+            src/Cli/src/LeXtudio.MewUI.Cli/LeXtudio.MewUI.Cli.csproj
+            src/Cli/src/LeXtudio.Jalium.Cli/LeXtudio.Jalium.Cli.csproj
           )
           for project in "${projects[@]}"; do
             # GitVersion would derive its own version from the tree; the computed prerelease version is forced instead.
@@ -172,8 +194,12 @@ jobs:
 
       - name: Check the packages share one version
         run: |
-          versions="$(ls dist/*.nupkg | sed -E 's|.*/||; s|^LeXtudio\.DevFlow\.[A-Za-z.]+\.([0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?)\.nupkg$|\1|' | sort -u)"
+          versions="$(ls dist/*.nupkg | sed -E 's|.*/||; s|^LeXtudio\.[A-Za-z.]+\.([0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?)\.nupkg$|\1|' | sort -u)"
           echo "versions: ${versions}"
+          if [ "$(ls dist/*.nupkg | wc -l)" -ne 19 ]; then
+            echo "Expected 19 packages" >&2
+            exit 1
+          fi
           if [ "$(echo "${versions}" | wc -l)" -ne 1 ]; then
             echo "Packages carry different versions" >&2
             exit 1

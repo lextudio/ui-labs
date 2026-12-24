@@ -7,6 +7,7 @@
     <RootNamespace>LeXtudio.DevFlow.Agent.Core</RootNamespace>
     <IsPackable>true</IsPackable>
     <PackageId>LeXtudio.DevFlow.Agent.Core</PackageId>
+    <Description>The server and services that all DevFlow agents of LeXtudio share. Applications reference the agent package of their UI framework instead.</Description>
     <PackageIcon>company_logo_512.png</PackageIcon>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <GitVersion_NoFetchEnabled>true</GitVersion_NoFetchEnabled>

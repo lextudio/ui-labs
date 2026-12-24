@@ -16,6 +16,10 @@
     <PackageIcon>company_logo_512.png</PackageIcon>
     <PackageReadmeFile>README.md</PackageReadmeFile>
   </PropertyGroup>
+  <!-- `new` writes a project for the OpenAvalon.Sdk version this repository pins in global.json. -->
+  <ItemGroup>
+    <AssemblyMetadata Include="OpenAvalonSdkVersion" Value="$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)../../../../global.json')), '&quot;OpenAvalon.Sdk&quot;: *&quot;([^&quot;]+)').Groups[1].Value)" />
+  </ItemGroup>
   <ItemGroup>
     <None Include="..\..\..\..\images\company_logo_512.png" Pack="true" PackagePath="\" Visible="false" />
     <None Include="README.md" Pack="true" PackagePath="\" Visible="false" />

@@ -1,0 +1,13 @@
+<Project>
+  <!-- What every package of this repository says about itself. Imported by src/Directory.Build.props and by
+       src/DevFlow/Directory.Build.props, which hides the former from the DevFlow projects. -->
+  <PropertyGroup>
+    <Authors>LeXtudio Inc.</Authors>
+    <Copyright>(c) 2026 LeXtudio Inc.</Copyright>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageProjectUrl>https://github.com/lextudio/ui-labs</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/lextudio/ui-labs</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+  </PropertyGroup>
+</Project>

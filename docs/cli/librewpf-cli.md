@@ -35,7 +35,7 @@ Core commands:
 - `batch` — execute newline-delimited JSON command batches from stdin
 - `devflow` (`status`, `screenshot`, `tap`, `webview`, `extensions`, `inspector`, `broker`, `ios`, `network`, `ui`, `alert`)
 
-## 3. Scaffold a new LibreWPF app
+## 3. Scaffold a new OpenAvalon WPF app
 
 ```powershell
 dotnet librewpf new MyApp

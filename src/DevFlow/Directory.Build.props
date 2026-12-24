@@ -1,4 +1,5 @@
 <Project>
+  <Import Project="../Package.props" />
   <!--
     xunit.v3 needs an app host and sets UseAppHost in its buildTransitive props, but NuGet excludes package
     props while restoring (ExcludeRestorePackageImports), and restore does not import Directory.Build.targets

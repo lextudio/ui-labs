@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
 using System.Net.Http;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
@@ -24,9 +25,13 @@ namespace LeXtudio.Jalium.Cli
             return WriteResult("doctor", "Validated the Jalium development environment.", options);
         }
 
+        /// <summary>The version of the package this tool came from, without the commit that follows a '+'.</summary>
+        private static string ToolVersion =>
+            (typeof(CommandHandlers).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "unknown").Split('+')[0];
+
         public static int RunVersion(OutputOptions options)
         {
-            return WriteResult("version", "LeXtudio.Jalium.Cli version 1.0.0", options);
+            return WriteResult("version", $"LeXtudio.Jalium.Cli version {ToolVersion}", options);
         }
 
         public static int RunNew(Queue<string> tokens, OutputOptions options)
